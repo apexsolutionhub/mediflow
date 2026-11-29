@@ -1,11 +1,11 @@
 "use client";
 
+import { usePageRefresh } from "@/lib/page-refresh";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Beaker,
   ClipboardList,
   Eye,
-  Filter,
   ListFilter,
   ScanLine,
 } from "lucide-react";
@@ -40,6 +40,7 @@ export default function DoctorResultsPage() {
     });
     setOrders(results<ClinicalOrder>(response.data));
   }, []);
+  usePageRefresh(() => load());
 
   useEffect(() => {
     load().catch(() => toast.error("Could not load diagnostic results", { id: "doctor-results" }));
@@ -101,7 +102,7 @@ export default function DoctorResultsPage() {
       title="Diagnostic results"
       subtitle="Lab and radiology reports sent by the units. Review them for the visit."
     >
-      <div className="mb-6 grid gap-3 md:grid-cols-3">
+      <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-3 [&>:last-child:nth-child(odd)]:col-span-2 md:[&>:last-child:nth-child(odd)]:col-span-1">
         <StatTile label="All reports" value={orders.length} tone="navy" />
         <StatTile label="Needs review" value={needsReview.length} tone="orange" />
         <StatTile label="Reviewed" value={orders.length - needsReview.length} tone="green" />

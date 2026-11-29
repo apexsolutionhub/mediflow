@@ -340,7 +340,6 @@ export function MedicineFields({
   errors,
   suppliers,
   original,
-  mode,
   disabled,
 }: {
   draft: MedicineDraft;
@@ -522,7 +521,7 @@ export function MedicineFields({
       </div>
 
       <div className="grid gap-3 @md:grid-cols-2">
-        <Field label="Low-stock alert at (packs)" hint="Raises a low-stock alert when whole packs fall to this number">
+        <Field label="Low-stock alert at (packs)" hint="Raises a low-stock alert at this many whole packs. Doctors are warned, and the part of an order above this level goes to an external pharmacy.">
           <Input
             type="number"
             min={0}

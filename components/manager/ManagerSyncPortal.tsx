@@ -1,10 +1,22 @@
 "use client";
 
+import { usePageRefresh } from "@/lib/page-refresh";
 import { useCallback, useEffect, useState } from "react";
 import { CircleCheck, CircleX, Cloud, DatabaseBackup, Loader2, RefreshCw, Server, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EmptyState, QueueItem, SectionCard, StatTile, StatusPill } from "@/components/ui-chrome";
@@ -30,6 +42,11 @@ import {
 
 function when(value?: string | null) {
   return value ? new Date(value).toLocaleString() : "Never";
+}
+
+/** Short form for a stat tile: "Nov 26, 2:42 AM". */
+function whenShort(value?: string | null) {
+  return value ? new Date(value).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "Never";
 }
 
 const STEP_TONE: Record<SyncStep, "navy" | "orange" | "green" | "muted" | "red"> = {
@@ -270,6 +287,7 @@ export function ManagerSyncPortal() {
   const [loadError, setLoadError] = useState(false);
   const [busy, setBusy] = useState<SyncKind | null>(null);
   const [backingUp, setBackingUp] = useState(false);
+  const [idleWarning, setIdleWarning] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -281,6 +299,7 @@ export function ManagerSyncPortal() {
       setLoadError(true);
     }
   }, []);
+  usePageRefresh(() => load());
 
   useEffect(() => {
     void load();
@@ -296,7 +315,17 @@ export function ManagerSyncPortal() {
     return () => clearInterval(timer);
   }, [status, load]);
 
+  // Early warning: with nothing to send and no due date yet, ask before running. The manager can still go ahead.
+  const requestSync = (kind: SyncKind) => {
+    if (kind === "sync" && status?.idle?.warn_only) {
+      setIdleWarning(true);
+      return;
+    }
+    void start(kind);
+  };
+
   const start = async (kind: SyncKind, runId?: string) => {
+    setIdleWarning(false);
     setBusy(kind);
     try {
       let run = await runSync(kind, runId);
@@ -364,7 +393,7 @@ export function ManagerSyncPortal() {
         />
         <StatTile
           label="Last sync"
-          value={status.last_successful_sync_at ? when(status.last_successful_sync_at) : "Never"}
+          value={whenShort(status.last_successful_sync_at)}
           tone={status.last_successful_sync_at ? "green" : "rose"}
         />
         <StatTile label="Seeded" value={status.seeded_at ? "Yes" : "Not yet"} tone={status.seeded_at ? "green" : "orange"} />
@@ -426,7 +455,7 @@ export function ManagerSyncPortal() {
                 type="button"
                 className="h-10 rounded-xl"
                 disabled={working}
-                onClick={() => void start(needsSeed ? "seed" : "sync")}
+                onClick={() => requestSync(needsSeed ? "seed" : "sync")}
               >
                 {working ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
                 {needsSeed ? "Run initial seed" : "Sync now"}
@@ -505,6 +534,34 @@ export function ManagerSyncPortal() {
           </div>
         </SectionCard>
       ) : null}
+
+      <AlertDialog open={idleWarning} onOpenChange={setIdleWarning}>
+        <AlertDialogContent className="sm:max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-amber-50 text-amber-700">
+              <TriangleAlert />
+            </AlertDialogMedia>
+            <AlertDialogTitle>Nothing to sync yet</AlertDialogTitle>
+            <AlertDialogDescription>
+              No changes have been made on this server since the last sync, and the next sync is not due for{" "}
+              {status?.idle?.next_due_in_days ?? 0} more day{status?.idle?.next_due_in_days === 1 ? "" : "s"} (it is due every{" "}
+              {status?.idle?.due_after_days ?? 7} days). Changes waiting in the cloud are only known once the sync runs. You
+              can still sync now.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Not now</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(event) => {
+                event.preventDefault();
+                void start("sync");
+              }}
+            >
+              Sync anyway
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

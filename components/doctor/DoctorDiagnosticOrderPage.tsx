@@ -20,7 +20,9 @@ import {
 } from "@/components/ui-chrome";
 import { RadiologyReportView } from "@/components/diagnostics/RadiologyReport";
 import { LabResultTable } from "@/components/diagnostics/LabResultTable";
+import { useDuplicateConfirm } from "@/components/duplicate-confirm";
 import { api } from "@/lib/api";
+import { DuplicateDeclined, sendWithDuplicateCheck } from "@/lib/duplicate";
 import {
   abnormalSummary,
   type BillableService,
@@ -60,6 +62,10 @@ export function DoctorDiagnosticOrderPage({ orderType }: { orderType: Diagnostic
   const { encounters, current, selectedId, setSelectedId, load } = useEncounterBoard("doctor");
   const [services, setServices] = useState<BillableService[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmDuplicate, duplicateDialog] = useDuplicateConfirm({
+    title: "Already requested for this visit",
+    confirmLabel: "Send again",
+  });
   const orderForm = useForm({
     defaultValues: { details: "" },
   });
@@ -131,22 +137,35 @@ export function DoctorDiagnosticOrderPage({ orderType }: { orderType: Diagnostic
                 setSubmitting(true);
                 try {
                   // One order per test so each is billed, tracked and resulted on its own.
+                  let sent = 0;
                   for (const serviceId of selected) {
-                    await api.post("/clinic/orders/", {
-                      encounter: current.id,
-                      order_type: orderType,
-                      details:
-                        values.details?.trim() ||
-                        services.find((s) => s.id === serviceId)?.name ||
-                        "Order",
-                      service: serviceId,
-                    });
+                    try {
+                      await sendWithDuplicateCheck(
+                        (extra) =>
+                          api.post("/clinic/orders/", {
+                            encounter: current.id,
+                            order_type: orderType,
+                            details:
+                              values.details?.trim() ||
+                              services.find((s) => s.id === serviceId)?.name ||
+                              "Order",
+                            service: serviceId,
+                            ...extra,
+                          }),
+                        confirmDuplicate,
+                      );
+                      sent += 1;
+                    } catch (error) {
+                      if (!(error instanceof DuplicateDeclined)) throw error;
+                    }
                   }
-                  toast.success(
-                    selected.length > 1
-                      ? `${selected.length} orders sent — awaiting reception payment`
-                      : "Order sent — awaiting reception payment",
-                  );
+                  if (sent > 0) {
+                    toast.success(
+                      sent > 1
+                        ? `${sent} orders sent — awaiting reception payment`
+                        : "Order sent — awaiting reception payment",
+                    );
+                  }
                   orderForm.reset({ details: "" });
                   setSelected([]);
                   await load(true);
@@ -381,6 +400,7 @@ export function DoctorDiagnosticOrderPage({ orderType }: { orderType: Diagnostic
           </SectionCard>
         </div>
       ) : null}
+      {duplicateDialog}
     </ClinicShell>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { usePageRefresh } from "@/lib/page-refresh";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import {
@@ -7,6 +8,7 @@ import {
   FlaskConical,
   HeartPulse,
   KeyRound,
+  Pencil,
   Pill,
   ScanLine,
   Shield,
@@ -15,11 +17,13 @@ import {
   UserPlus,
   UserRound,
   Users,
+  UsersRound,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { ClinicShell } from "@/components/clinic-shell";
 import CustomFormField, { formFieldTypes } from "@/components/customFormField";
+import { PersonBatchForm } from "@/components/manager/PersonBatchForm";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,6 +37,16 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { Combobox } from "@/components/ui/combobox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { SubmitButton } from "@/components/ui/submit-button";
 import {
   Tooltip,
@@ -50,11 +64,21 @@ import {
 } from "@/components/ui-chrome";
 import { cn } from "@/lib/utils";
 import { api, results } from "@/lib/api";
+import { apiErrorDetail } from "@/lib/parallelBatch";
 
 type StaffRow = { id: number; username: string; role: string; is_active?: boolean };
 
+type PersonRow = {
+  id: number;
+  full_name: string;
+  role: string;
+  username: string;
+  is_default: boolean;
+};
+
 type StaffFormValues = {
   username: string;
+  person_name: string;
   role: string;
   password: string;
   confirm_password: string;
@@ -69,13 +93,15 @@ const ALL_STAFF_ROLES = [
   { label: "Pharmacist", value: "pharmacist", icon: Pill, tone: "orange" as const },
 ] as const;
 
-function initials(username: string) {
-  return username
-    .split(/[\s._-]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("") || "?";
+function initials(name: string) {
+  return (
+    name
+      .split(/[\s._-]+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? "")
+      .join("") || "?"
+  );
 }
 
 function roleMeta(role: string) {
@@ -100,12 +126,22 @@ function roleTone(role: string): "navy" | "orange" | "green" | "muted" {
 
 export default function ManagerStaffPage() {
   const [staff, setStaff] = useState<StaffRow[]>([]);
+  const [people, setPeople] = useState<PersonRow[]>([]);
   const [creating, setCreating] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [pendingDelete, setPendingDelete] = useState<StaffRow | null>(null);
+  const [pendingPersonDelete, setPendingPersonDelete] = useState<PersonRow | null>(null);
+  const [promoteTo, setPromoteTo] = useState("");
+  const [deletingPerson, setDeletingPerson] = useState(false);
+  const [editing, setEditing] = useState<PersonRow | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editPassword, setEditPassword] = useState("");
+  const [editConfirm, setEditConfirm] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
   const staffForm = useForm<StaffFormValues>({
     defaultValues: {
       username: "",
+      person_name: "",
       role: "reception",
       password: "",
       confirm_password: "",
@@ -113,9 +149,14 @@ export default function ManagerStaffPage() {
   });
 
   const load = useCallback(async () => {
-    const users = await api.get("/user/", { params: { page_size: 100 } });
+    const [users, persons] = await Promise.all([
+      api.get("/user/", { params: { page_size: 100 } }),
+      api.get("/user/persons/"),
+    ]);
     setStaff(results<StaffRow>(users.data));
+    setPeople(results<PersonRow>(persons.data));
   }, []);
+  usePageRefresh(() => load());
 
   useEffect(() => {
     load().catch(() => toast.error("Could not load staff", { id: "staff-load" }));
@@ -130,8 +171,20 @@ export default function ManagerStaffPage() {
     return map;
   }, [staff]);
 
-  const clinicalStaff = useMemo(
-    () => staff.filter((p) => (p.role || "").toLowerCase() !== "manager"),
+  const peopleByRole = useMemo(() => {
+    const map = new Map<string, PersonRow[]>();
+    for (const person of people) {
+      const key = person.role.toLowerCase();
+      map.set(key, [...(map.get(key) ?? []), person]);
+    }
+    return map;
+  }, [people]);
+
+  const clinicalLogins = useMemo(
+    () =>
+      staff.filter(
+        (p) => (p.role || "").toLowerCase() !== "manager" && p.is_active !== false,
+      ),
     [staff],
   );
 
@@ -144,6 +197,15 @@ export default function ManagerStaffPage() {
 
   const availableRoles = useMemo(
     () => ALL_STAFF_ROLES.filter((role) => !takenRoles.has(role.value)),
+    [takenRoles],
+  );
+
+  const roleOptionsWithLogin = useMemo(
+    () =>
+      ALL_STAFF_ROLES.filter((role) => takenRoles.has(role.value)).map((role) => ({
+        label: role.label,
+        value: role.value,
+      })),
     [takenRoles],
   );
 
@@ -172,50 +234,110 @@ export default function ManagerStaffPage() {
         username: values.username,
         password: values.password,
         role: values.role,
+        person_name: values.person_name,
       });
-      toast.success("Staff credential created");
+      toast.success("Role login created");
       staffForm.reset({
         username: "",
+        person_name: "",
         password: "",
         confirm_password: "",
-        role: availableRoles.find((r) => r.value !== values.role)?.value || availableRoles[0]?.value || "",
+        role:
+          availableRoles.find((r) => r.value !== values.role)?.value ||
+          availableRoles[0]?.value ||
+          "",
       });
       await load();
     } catch (error: unknown) {
-      const detail =
-        (error as { response?: { data?: { role?: string[]; detail?: string } } })?.response
-          ?.data;
-      toast.error(
-        String(detail?.role?.[0] || detail?.detail || "Could not create staff"),
-      );
+      toast.error(apiErrorDetail(error, "Could not create the role login"));
     } finally {
       setCreating(false);
     }
   };
 
   const confirmDelete = async () => {
-    const person = pendingDelete;
-    if (!person) return;
-    if ((person.role || "").toLowerCase() === "manager") {
+    const login = pendingDelete;
+    if (!login) return;
+    if ((login.role || "").toLowerCase() === "manager") {
       toast.error("Manager accounts cannot be deleted here");
       setPendingDelete(null);
       return;
     }
-    setDeletingId(person.id);
+    setDeletingId(login.id);
     try {
-      await api.delete(`/user/${person.id}/`);
-      toast.success("Staff account deleted");
+      await api.delete(`/user/${login.id}/`);
+      toast.success("Role login removed");
       setPendingDelete(null);
       await load();
     } catch (error: unknown) {
-      toast.error(
-        String(
-          (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
-            "Could not delete account",
-        ),
-      );
+      toast.error(apiErrorDetail(error, "Could not remove the role login"));
     } finally {
       setDeletingId(null);
+    }
+  };
+
+  const openEdit = (person: PersonRow) => {
+    setEditing(person);
+    setEditName(person.full_name);
+    setEditPassword("");
+    setEditConfirm("");
+  };
+
+  const saveEdit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!editing) return;
+    if (!editName.trim()) {
+      toast.error("Enter the person's full name");
+      return;
+    }
+    if (editPassword && editPassword.length < 6) {
+      toast.error("Password must be at least 6 characters");
+      return;
+    }
+    if (editPassword && editPassword !== editConfirm) {
+      toast.error("Password and confirmation do not match");
+      return;
+    }
+    setSavingEdit(true);
+    try {
+      await api.patch(`/user/persons/${editing.id}/`, {
+        full_name: editName,
+        ...(editPassword ? { password: editPassword, confirm_password: editConfirm } : {}),
+      });
+      toast.success("Person updated");
+      setEditing(null);
+      await load();
+    } catch (error: unknown) {
+      toast.error(apiErrorDetail(error, "Could not update this person"));
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const othersInRole = (person: PersonRow | null) =>
+    person ? (peopleByRole.get(person.role.toLowerCase()) ?? []).filter((p) => p.id !== person.id) : [];
+
+  const askDeletePerson = (person: PersonRow) => {
+    const others = othersInRole(person);
+    setPromoteTo(person.is_default && others.length ? String(others[0].id) : "");
+    setPendingPersonDelete(person);
+  };
+
+  const confirmDeletePerson = async () => {
+    const person = pendingPersonDelete;
+    if (!person) return;
+    setDeletingPerson(true);
+    try {
+      await api.delete(`/user/persons/${person.id}/`, {
+        params: person.is_default && promoteTo ? { promote_to: promoteTo } : undefined,
+      });
+      toast.success(`${person.full_name} removed`);
+      setPendingPersonDelete(null);
+      await load();
+    } catch (error: unknown) {
+      toast.error(apiErrorDetail(error, "Could not remove this person"));
+    } finally {
+      setDeletingPerson(false);
     }
   };
 
@@ -225,39 +347,38 @@ export default function ManagerStaffPage() {
     document.getElementById("staff-create-form")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   };
 
+  const deleteOthers = othersInRole(pendingPersonDelete);
+
   return (
     <ClinicShell
       title="Staff & credentials"
-      subtitle="One active login per clinical role. Staff only see their own portal."
+      subtitle="One login per role, shared by everyone in it. Each person signs in with their own password."
     >
-      <div className="mb-6 grid gap-3 sm:grid-cols-3">
-        <StatTile label="Clinic users" value={staff.length} tone="navy" />
-        <StatTile
-          label="Roles filled"
-          value={`${ALL_STAFF_ROLES.length - openSlots}/${ALL_STAFF_ROLES.length}`}
-          tone="green"
-        />
-        <StatTile label="Open slots" value={openSlots} tone={openSlots ? "orange" : "green"} />
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 [&>:last-child:nth-child(odd)]:col-span-2 sm:[&>:last-child:nth-child(odd)]:col-span-1">
+        <StatTile label="Role logins" value={`${ALL_STAFF_ROLES.length - openSlots}/${ALL_STAFF_ROLES.length}`} tone="green" />
+        <StatTile label="People" value={people.length} tone="navy" />
+        <StatTile label="Open roles" value={openSlots} tone={openSlots ? "orange" : "green"} />
       </div>
 
       <SectionCard
         kicker="Coverage"
         title="Role roster"
-        description="Each clinical desk needs exactly one credential. Vacant slots can be filled from the form below."
+        description="Each clinical desk has one login. Open roles can be created from the form below."
         action={
           openSlots > 0 ? (
             <StatusPill tone="orange">{openSlots} open</StatusPill>
           ) : (
-            <StatusPill tone="green">Fully staffed</StatusPill>
+            <StatusPill tone="green">All roles have a login</StatusPill>
           )
         }
         className="mb-6"
       >
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
           {ALL_STAFF_ROLES.map((role) => {
-            const person = staffByRole.get(role.value);
+            const login = staffByRole.get(role.value);
+            const count = peopleByRole.get(role.value)?.length ?? 0;
             const Icon = role.icon;
-            const filled = Boolean(person);
+            const filled = Boolean(login);
             return (
               <button
                 key={role.value}
@@ -290,11 +411,16 @@ export default function ManagerStaffPage() {
                 </div>
                 <p className="mt-3 font-heading text-sm font-semibold text-primary">{role.label}</p>
                 {filled ? (
-                  <p className="mt-1 truncate text-xs font-medium text-muted-foreground">
-                    {person?.username}
-                  </p>
+                  <>
+                    <p className="mt-1 truncate text-xs font-medium text-muted-foreground" title={login?.username}>
+                      {login?.username}
+                    </p>
+                    <p className="mt-1.5 inline-flex rounded-full bg-primary/8 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                      {count} {count === 1 ? "person" : "people"}
+                    </p>
+                  </>
                 ) : (
-                  <p className="mt-1 text-xs font-medium text-amber-800/80">Open slot</p>
+                  <p className="mt-1 text-xs font-medium text-amber-800/80">No login yet</p>
                 )}
               </button>
             );
@@ -304,15 +430,15 @@ export default function ManagerStaffPage() {
 
       <div className="flex w-full flex-col gap-6">
         <SectionCard
-          kicker="Credentials"
-          title="Grant staff access"
-          description="Issue login details for the next open clinical role — one account per desk."
+          kicker="Role login"
+          title="Create a role login"
+          description="The username every person in this role signs in with. The password set here belongs to the role's first person."
         >
           <div id="staff-create-form">
             {availableRoles.length === 0 ? (
               <EmptyState
-                title="All roles assigned"
-                hint="Remove a staff credential to free a slot, then create a replacement."
+                title="Every role has a login"
+                hint="Add people to a role in the next section. Each gets their own password."
               />
             ) : (
               <form className="grid gap-5" onSubmit={staffForm.handleSubmit(createStaff)}>
@@ -321,11 +447,9 @@ export default function ManagerStaffPage() {
                     <KeyRound className="size-5" />
                   </span>
                   <div>
-                    <p className="font-heading text-sm font-semibold text-primary">
-                      New staff credential
-                    </p>
+                    <p className="font-heading text-sm font-semibold text-primary">New role login</p>
                     <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                      Staff sign in at the clinic login page and can change their password under
+                      Staff sign in at the clinic login page and can change their own password under
                       Account.
                     </p>
                   </div>
@@ -338,7 +462,7 @@ export default function ManagerStaffPage() {
                     fieldType={formFieldTypes.INPUT}
                     label="Username"
                     placeholder="e.g. frontdesk"
-                    description="Unique login ID for this clinic."
+                    description="Shared by everyone in this role."
                   />
 
                   <CustomFormField
@@ -346,17 +470,26 @@ export default function ManagerStaffPage() {
                     name="role"
                     fieldType={formFieldTypes.SELECT}
                     label="Role"
-                    description="One portal per role."
+                    description="One login per role."
                     options={availableRoles.map((role) => ({
                       label: role.label,
                       value: role.value,
                     }))}
                   />
+
+                  <CustomFormField
+                    control={staffForm.control}
+                    name="person_name"
+                    fieldType={formFieldTypes.INPUT}
+                    label="First person's name (optional)"
+                    placeholder="e.g. Selam Tadesse"
+                    description="Shown on their work. Leave empty to name them later."
+                  />
                 </div>
 
                 <div className="rounded-2xl border border-primary/10 bg-slate-50/60 p-4">
                   <p className="mb-4 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                    Set password
+                    Default password
                   </p>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <CustomFormField
@@ -385,7 +518,7 @@ export default function ManagerStaffPage() {
                   loadingLabel="Creating…"
                 >
                   <KeyRound className="size-4" />
-                  Create staff credential
+                  Create role login
                 </SubmitButton>
               </form>
             )}
@@ -393,39 +526,47 @@ export default function ManagerStaffPage() {
         </SectionCard>
 
         <SectionCard
+          kicker="People"
+          title="Add people to a role"
+          description="Several people can work under one role. Same username, different passwords."
+        >
+          <PersonBatchForm roles={roleOptionsWithLogin} onSaved={load} />
+        </SectionCard>
+
+        <SectionCard
           kicker="Directory"
-          title="Clinic users"
-          description="Managers can revoke staff access. Each user updates their own password under Account."
-          action={<StatusPill tone="navy">{clinicalStaff.length} clinical</StatusPill>}
+          title="Role logins and people"
+          description="Edit a person's name or password, or remove them. Their past work stays under their name."
+          action={<StatusPill tone="navy">{people.length} people</StatusPill>}
         >
           {staff.length === 0 ? (
             <EmptyState
-              title="No clinic users yet"
-              hint="Create the first staff credential above to open a clinical portal."
+              title="No logins yet"
+              hint="Create the first role login above to open a clinical portal."
             />
           ) : (
-            <ScrollableCatalog itemCount={staff.length}>
+            <ScrollableCatalog itemCount={staff.length + people.length}>
               <div className="space-y-3 pr-1">
-                {managers.map((person) => {
-                  const role = (person.role || "").toLowerCase();
+                {managers.map((login) => {
+                  const role = (login.role || "").toLowerCase();
                   const meta = roleMeta(role);
                   const Icon = meta.icon;
                   return (
                     <QueueItem
-                      key={person.id}
+                      key={login.id}
                       className="border-primary/15 bg-linear-to-r from-primary/3 to-white"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-4">
                         <div className="flex min-w-0 items-center gap-3">
                           <Avatar size="lg" className="ring-2 ring-primary/10">
                             <AvatarFallback className="bg-primary text-sm font-semibold text-primary-foreground">
-                              {initials(person.username)}
+                              {initials(login.username)}
                             </AvatarFallback>
                           </Avatar>
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
                               <p className="truncate font-heading text-base font-semibold text-primary">
-                                {person.username}
+                                {login.username}
                               </p>
                               <StatusPill tone="navy">Protected</StatusPill>
                             </div>
@@ -437,59 +578,106 @@ export default function ManagerStaffPage() {
                             </div>
                           </div>
                         </div>
-                        <StatusPill tone={roleTone(role)}>{person.role}</StatusPill>
+                        <StatusPill tone={roleTone(role)}>{login.role}</StatusPill>
                       </div>
                     </QueueItem>
                   );
                 })}
 
-                {clinicalStaff.map((person) => {
-                  const role = (person.role || "").toLowerCase();
+                {clinicalLogins.map((login) => {
+                  const role = (login.role || "").toLowerCase();
                   const meta = roleMeta(role);
                   const Icon = meta.icon;
+                  const members = peopleByRole.get(role) ?? [];
                   return (
-                    <QueueItem key={person.id}>
-                      <div className="flex flex-wrap items-center justify-between gap-4">
+                    <QueueItem key={login.id}>
+                      <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="flex min-w-0 items-center gap-3">
-                          <Avatar size="lg" className="ring-2 ring-primary/10">
-                            <AvatarFallback className="bg-linear-to-br from-primary/15 to-cta/10 text-sm font-semibold text-primary">
-                              {initials(person.username)}
-                            </AvatarFallback>
-                          </Avatar>
+                          <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary ring-1 ring-primary/15">
+                            <Icon className="size-4.5" />
+                          </span>
                           <div className="min-w-0">
                             <p className="truncate font-heading text-base font-semibold text-primary">
-                              {person.username}
+                              {meta.label}
                             </p>
-                            <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-                              <Icon className="size-3.5 shrink-0 text-primary/70" />
-                              <span className="capitalize">{meta.label} portal</span>
-                              <span aria-hidden>·</span>
-                              <span className="inline-flex items-center gap-1 text-emerald-700">
-                                <span className="size-1.5 rounded-full bg-emerald-500" />
-                                Active
-                              </span>
-                            </div>
+                            <p className="truncate text-xs text-muted-foreground">
+                              Username <span className="font-medium text-foreground">{login.username}</span>
+                              <span aria-hidden> · </span>
+                              {members.length} {members.length === 1 ? "person" : "people"}
+                            </p>
                           </div>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <StatusPill tone={roleTone(role)}>{person.role}</StatusPill>
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                type="button"
-                                size="icon-sm"
-                                variant="outline"
-                                className="rounded-xl border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
-                                onClick={() => setPendingDelete(person)}
-                              >
-                                <Trash2 className="size-4" />
-                                <span className="sr-only">Delete {person.username}</span>
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>Revoke access</TooltipContent>
-                          </Tooltip>
-                        </div>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              type="button"
+                              size="icon-sm"
+                              variant="outline"
+                              className="rounded-xl border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+                              onClick={() => setPendingDelete(login)}
+                            >
+                              <Trash2 className="size-4" />
+                              <span className="sr-only">Remove the {meta.label} login</span>
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>Remove the whole role login</TooltipContent>
+                        </Tooltip>
                       </div>
+
+                      {members.length > 0 ? (
+                        <ul className="mt-3 grid gap-2 border-t border-primary/10 pt-3">
+                          {members.map((person) => (
+                            <li
+                              key={person.id}
+                              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-50/70 px-3 py-2"
+                            >
+                              <div className="flex min-w-0 items-center gap-3">
+                                <Avatar className="ring-1 ring-primary/10">
+                                  <AvatarFallback className="bg-linear-to-br from-primary/15 to-cta/10 text-xs font-semibold text-primary">
+                                    {initials(person.full_name)}
+                                  </AvatarFallback>
+                                </Avatar>
+                                <div className="min-w-0">
+                                  <p className="truncate text-sm font-semibold text-foreground">
+                                    {person.full_name}
+                                  </p>
+                                  <p className="text-xs text-muted-foreground">
+                                    {person.is_default ? "Uses the role's default password" : "Own password"}
+                                  </p>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                {person.is_default ? <StatusPill tone="green">Default</StatusPill> : null}
+                                <Button
+                                  type="button"
+                                  size="icon-sm"
+                                  variant="outline"
+                                  className="rounded-xl"
+                                  onClick={() => openEdit(person)}
+                                >
+                                  <Pencil className="size-4" />
+                                  <span className="sr-only">Edit {person.full_name}</span>
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="icon-sm"
+                                  variant="outline"
+                                  className="rounded-xl border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+                                  onClick={() => askDeletePerson(person)}
+                                >
+                                  <Trash2 className="size-4" />
+                                  <span className="sr-only">Remove {person.full_name}</span>
+                                </Button>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="mt-3 flex items-center gap-2 rounded-2xl bg-amber-50/80 px-3 py-2 text-xs text-amber-900">
+                          <UsersRound className="size-4 shrink-0" />
+                          Nobody can sign in here yet. Add a person above and they become the default.
+                        </p>
+                      )}
                     </QueueItem>
                   );
                 })}
@@ -500,11 +688,122 @@ export default function ManagerStaffPage() {
           {staff.length > 0 ? (
             <div className="mt-4 flex items-center gap-2 rounded-2xl border border-primary/10 bg-slate-50/80 px-4 py-3 text-xs text-muted-foreground">
               <Users className="size-4 shrink-0 text-primary/70" />
-              Staff sign in at the clinic login page and land in their role portal only.
+              Staff sign in with the role username and their own password, and land in their role portal only.
             </div>
           ) : null}
         </SectionCard>
       </div>
+
+      <Dialog open={editing != null} onOpenChange={(open) => (!open && !savingEdit ? setEditing(null) : undefined)}>
+        <DialogContent className="sm:max-w-md">
+          <form onSubmit={(e) => void saveEdit(e)} className="grid gap-4">
+            <DialogHeader>
+              <DialogTitle>Edit {editing?.full_name}</DialogTitle>
+              <DialogDescription>
+                Change the name, or set a new password. Leave the password empty to keep the current one.
+                {editing?.is_default ? " This also changes the role's default password." : ""}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-1.5">
+              <label htmlFor="edit-person-name" className="text-sm font-medium">
+                Full name
+              </label>
+              <Input
+                id="edit-person-name"
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                className="h-11 rounded-xl"
+                autoComplete="off"
+              />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label htmlFor="edit-person-pw" className="text-sm font-medium">
+                  New password
+                </label>
+                <Input
+                  id="edit-person-pw"
+                  type="password"
+                  value={editPassword}
+                  onChange={(e) => setEditPassword(e.target.value)}
+                  autoComplete="new-password"
+                  className="h-11 rounded-xl"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="edit-person-pw2" className="text-sm font-medium">
+                  Confirm password
+                </label>
+                <Input
+                  id="edit-person-pw2"
+                  type="password"
+                  value={editConfirm}
+                  onChange={(e) => setEditConfirm(e.target.value)}
+                  autoComplete="new-password"
+                  className="h-11 rounded-xl"
+                />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" disabled={savingEdit} onClick={() => setEditing(null)}>
+                Cancel
+              </Button>
+              <SubmitButton loading={savingEdit} loadingLabel="Saving…" className={ctaButtonClass}>
+                Save changes
+              </SubmitButton>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog
+        open={pendingPersonDelete != null}
+        onOpenChange={(open) => {
+          if (!open && !deletingPerson) setPendingPersonDelete(null);
+        }}
+      >
+        <AlertDialogContent size="default" className="sm:max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-rose-50 text-rose-700">
+              <Trash2 />
+            </AlertDialogMedia>
+            <AlertDialogTitle>Remove {pendingPersonDelete?.full_name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              They can no longer sign in. Their past work stays under their name, and the{" "}
+              <span className="capitalize">{pendingPersonDelete?.role}</span> username stays.
+              {pendingPersonDelete?.is_default
+                ? deleteOthers.length
+                  ? " They hold the role's default password, so choose who takes it over. That person's own password becomes the role's default."
+                  : " They are the only person in this role, so the role login will be locked until you add someone."
+                : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {pendingPersonDelete?.is_default && deleteOthers.length > 0 ? (
+            <div className="space-y-1.5">
+              <p className="text-sm font-medium">Takes over as default</p>
+              <Combobox
+                value={promoteTo}
+                onValueChange={setPromoteTo}
+                options={deleteOthers.map((p) => ({ value: String(p.id), label: p.full_name }))}
+                className="h-11"
+              />
+            </div>
+          ) : null}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deletingPerson}>Keep person</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={deletingPerson}
+              onClick={(event) => {
+                event.preventDefault();
+                void confirmDeletePerson();
+              }}
+            >
+              {deletingPerson ? "Removing…" : "Remove person"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog
         open={pendingDelete != null}
@@ -517,16 +816,16 @@ export default function ManagerStaffPage() {
             <AlertDialogMedia className="bg-rose-50 text-rose-700">
               <Trash2 />
             </AlertDialogMedia>
-            <AlertDialogTitle>Revoke staff access?</AlertDialogTitle>
+            <AlertDialogTitle>Remove this role login?</AlertDialogTitle>
             <AlertDialogDescription>
-              This permanently removes{" "}
-              <span className="font-medium text-foreground">{pendingDelete?.username}</span>{" "}
-              from the <span className="capitalize">{pendingDelete?.role}</span> role. That slot
-              opens immediately for a new credential. This cannot be undone.
+              This removes the{" "}
+              <span className="font-medium text-foreground">{pendingDelete?.username}</span> login and
+              every person under the <span className="capitalize">{pendingDelete?.role}</span> role. The
+              role opens for a new login immediately. This cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={deletingId != null}>Keep account</AlertDialogCancel>
+            <AlertDialogCancel disabled={deletingId != null}>Keep login</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
               disabled={deletingId != null}
@@ -535,7 +834,7 @@ export default function ManagerStaffPage() {
                 void confirmDelete();
               }}
             >
-              {deletingId != null ? "Revoking…" : "Revoke access"}
+              {deletingId != null ? "Removing…" : "Remove login"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

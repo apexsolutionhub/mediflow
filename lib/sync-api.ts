@@ -67,6 +67,18 @@ export type SyncStatus = {
   awaiting_step: "seed" | "sync" | null;
   open_conflicts: number;
   freshness: SyncFreshness;
+  /** The early warning: nothing to push and the due date has not arrived. */
+  idle?: {
+    applies: boolean;
+    warn_only: boolean;
+    pending_push?: number | null;
+    nothing_to_push?: boolean;
+    pull_checked?: boolean;
+    due_after_days?: number;
+    days_since_sync?: number | null;
+    next_due_in_days?: number | null;
+    due_reached?: boolean;
+  };
   /** Only on a clinic server. */
   backup: BackupStatus | null;
   runs: SyncRun[];

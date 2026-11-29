@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { PrintPreviewHost } from "@/components/print-preview-host";
 
 const heading = Outfit({
   subsets: ["latin"],
@@ -50,6 +51,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           storageKey="mediflow-theme"
         >
           <TooltipProvider>{children}</TooltipProvider>
+          <PrintPreviewHost />
           <Toaster position="top-right" richColors />
         </ThemeProvider>
       </body>

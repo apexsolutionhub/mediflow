@@ -19,7 +19,9 @@ import {
 } from "@/components/manager/medicine-draft";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { ctaButtonClass } from "@/components/ui-chrome";
+import { useDuplicateConfirm } from "@/components/duplicate-confirm";
 import { api } from "@/lib/api";
+import { DuplicateDeclined, sendWithDuplicateCheck } from "@/lib/duplicate";
 import { money, type Supplier } from "@/lib/clinic";
 import { apiErrorDetail, newBatchLineKey } from "@/lib/parallelBatch";
 import { cn } from "@/lib/utils";
@@ -38,6 +40,10 @@ export function MedicineIntakeForm({
 }) {
   const [lines, setLines] = useState<Line[]>([newLine()]);
   const [saving, setSaving] = useState(false);
+  const [confirmDuplicate, duplicateDialog] = useDuplicateConfirm({
+    title: "Already in the inventory",
+    confirmLabel: "Add anyway",
+  });
 
   const patch = useCallback((key: string, change: Partial<MedicineDraft>) => {
     setLines((prev) =>
@@ -74,11 +80,12 @@ export function MedicineIntakeForm({
     setSaving(true);
     try {
       const items = checked.map((l) => draftToPayload(l.draft, { mode: "intake" }));
-      await api.post("/clinic/medicines/batch/", { items });
+      await sendWithDuplicateCheck((extra) => api.post("/clinic/medicines/batch/", { items, ...extra }), confirmDuplicate);
       toast.success(`${items.length} medicine line${items.length === 1 ? "" : "s"} registered`);
       setLines([newLine()]);
       await onSaved();
     } catch (error) {
+      if (error instanceof DuplicateDeclined) return;
       const data = (error as { response?: { data?: { errors?: { line: number; errors: Record<string, unknown> }[] } } })
         ?.response?.data;
       if (data?.errors?.length) {
@@ -162,6 +169,7 @@ export function MedicineIntakeForm({
         </SubmitButton>
       </div>
 
+      {duplicateDialog}
     </form>
   );
 }

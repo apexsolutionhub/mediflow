@@ -1,5 +1,6 @@
 "use client";
 
+import { usePageRefresh } from "@/lib/page-refresh";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Wrench } from "lucide-react";
 import { toast } from "sonner";
@@ -36,6 +37,7 @@ export default function ManagerRequestsPage() {
     const tix = await api.get("/clinic/tickets/", { params: { page_size: 50 } });
     setTickets(results<EquipmentTicket>(tix.data));
   }, []);
+  usePageRefresh(() => load());
 
   useEffect(() => {
     load().catch(() => toast.error("Could not load requests"));
@@ -87,7 +89,7 @@ export default function ManagerRequestsPage() {
       title="Equipment requests"
       subtitle="Repair and purchase escalations from lab / radiology."
     >
-      <div className="mb-6 grid gap-3 sm:grid-cols-3">
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 [&>:last-child:nth-child(odd)]:col-span-2 sm:[&>:last-child:nth-child(odd)]:col-span-1">
         <StatTile label="Total tickets" value={tickets.length} tone="navy" />
         <StatTile label="Open" value={openCount} tone="orange" />
         <StatTile label="Closed" value={tickets.length - openCount} tone="green" />

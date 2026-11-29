@@ -11,7 +11,10 @@ import { EncounterVisitSelector } from "@/components/encounter-visit-selector";
 import { VisitPatientStrip } from "@/components/visit-patient-strip";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { ctaButtonClass, SectionCard } from "@/components/ui-chrome";
+import { useOverlapChoice } from "@/components/appointments/OverlapDialog";
 import { api } from "@/lib/api";
+import { sendWithOverlapCheck } from "@/lib/appointments";
+import { asConflict } from "@/lib/duplicate";
 import { useEncounterBoard } from "@/hooks/use-encounter-board";
 import { cn } from "@/lib/utils";
 
@@ -23,6 +26,7 @@ type FollowUpFormValues = {
 export default function DoctorFollowUpPage() {
   const { encounters, current, selectedId, setSelectedId } = useEncounterBoard("doctor");
   const [scheduling, setScheduling] = useState(false);
+  const [chooseOverlap, overlapDialog] = useOverlapChoice();
   const apptForm = useForm<FollowUpFormValues>({
     defaultValues: { scheduled_at: null, reason: "Follow-up" },
   });
@@ -54,15 +58,30 @@ export default function DoctorFollowUpPage() {
               }
               setScheduling(true);
               try {
-                await api.post("/clinic/appointments/", {
-                  patient: current.patient.id,
-                  scheduled_at: values.scheduled_at.toISOString(),
-                  reason: values.reason,
-                });
-                toast.success("Appointment scheduled");
+                const saved = await sendWithOverlapCheck(
+                  (extra) =>
+                    api.post("/clinic/appointments/", {
+                      patient: current.patient.id,
+                      scheduled_at: values.scheduled_at!.toISOString(),
+                      reason: values.reason,
+                      kind: "follow_up",
+                      encounter_number: current.number,
+                      ...extra,
+                    }),
+                  chooseOverlap,
+                );
+                if (!saved) {
+                  toast.message("Pick another day or time, then schedule again");
+                  return;
+                }
+                toast.success(
+                  saved.data?.edited_existing
+                    ? "Existing follow-up updated to the new date and time"
+                    : "Appointment scheduled",
+                );
                 apptForm.reset({ scheduled_at: null, reason: "Follow-up" });
-              } catch {
-                toast.error("Could not schedule appointment");
+              } catch (error: unknown) {
+                toast.error(asConflict(error)?.detail ?? "Could not schedule appointment");
               } finally {
                 setScheduling(false);
               }
@@ -101,6 +120,7 @@ export default function DoctorFollowUpPage() {
           </form>
         </SectionCard>
       ) : null}
+      {overlapDialog}
     </ClinicShell>
   );
 }

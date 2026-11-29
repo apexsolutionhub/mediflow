@@ -1,5 +1,6 @@
 "use client";
 
+import { usePageRefresh } from "@/lib/page-refresh";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -96,6 +97,8 @@ export function useEncounterBoard(board: Board = null) {
       cancelled = true;
     };
   }, [load]);
+
+  usePageRefresh(() => load(true));
 
   const current = useMemo(
     () => encounters.find((e) => e.id === selectedId) ?? null,

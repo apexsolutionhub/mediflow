@@ -1,13 +1,16 @@
 "use client";
 
+import { usePageRefresh } from "@/lib/page-refresh";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Beaker, ClipboardCheck, FileText, Filter, ScanLine, Send } from "lucide-react";
+import { Beaker, ClipboardCheck, FileText, ScanLine, Send } from "lucide-react";
 import { toast } from "sonner";
 
 import { ClinicShell } from "@/components/clinic-shell";
 import { Button } from "@/components/ui/button";
 import { Combobox } from "@/components/ui/combobox";
 import { LabResultForm, isLabFormComplete } from "@/components/diagnostics/LabResultForm";
+import { printClinic } from "@/lib/print-clinic";
+import { printDiagnosticReport } from "@/lib/print-documents";
 import { LabResultTable, resultValuesToHtml } from "@/components/diagnostics/LabResultTable";
 import {
   emptyRadiologyDraft,
@@ -29,7 +32,6 @@ import {
 } from "@/components/ui-chrome";
 import { api, results } from "@/lib/api";
 import { type ClinicalOrder, formatStatus, orderTone } from "@/lib/clinic";
-import { cn } from "@/lib/utils";
 
 type UnitKind = "lab" | "radiology";
 
@@ -102,6 +104,7 @@ export function DiagnosticUnitPortal({ kind }: { kind: UnitKind }) {
     });
     setOrders(results<ClinicalOrder>(response.data));
   }, [meta.queueParam]);
+  usePageRefresh(() => load());
 
   useEffect(() => {
     load().catch(() =>
@@ -120,51 +123,22 @@ export function DiagnosticUnitPortal({ kind }: { kind: UnitKind }) {
   const visible = tab === "active" ? active : sent;
 
   const printReport = (order: ClinicalOrder) => {
-    const win = window.open("", "_blank", "width=720,height=900");
-    if (!win) {
-      toast.error("Allow pop-ups to print");
-      return;
-    }
-    const body = order.radiology_report
+    const resultHtml = order.radiology_report
       ? radiologyReportToHtml(order.radiology_report, escapeHtml)
       : order.result_values?.length
-      ? resultValuesToHtml(order.result_values, escapeHtml)
-      : escapeHtml(order.result_text || resultDraft[order.id] || "—").replaceAll("\n", "<br/>");
-    win.document.write(`<!doctype html><html><head><title>${meta.reportTitle}</title>
-      <style>
-        body{font-family:system-ui,sans-serif;padding:32px;color:#0f1c2e}
-        .brand{display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:3px solid #0d9488;padding-bottom:14px;margin-bottom:18px}
-        .brand img{height:48px;width:auto}
-        h1{font-size:20px;margin:0 0 8px;color:#0b2b63}
-        .meta{color:#5b6b82;font-size:13px;margin-bottom:24px}
-        .box{border:1px solid #d7e0ec;border-radius:14px;padding:16px;margin-top:16px}
-        .label{font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:#0d9488;font-weight:700}
-      </style></head><body>
-      <div class="brand"><img src="${window.location.origin}/assets/mediflow-logo.png" alt="MediFlow" /><span style="color:#5b6b82;font-size:12px">${new Date().toLocaleDateString()}</span></div>
-      <h1>${meta.reportTitle}</h1>
-      <div class="meta">${escapeHtml(order.encounter_number || "")} · ${escapeHtml(order.patient_name || "")}</div>
-      <div class="box"><div class="label">Test</div><p><b>${escapeHtml(order.test_name || order.details || "")}</b>${order.test_name && order.details && order.details !== order.test_name ? "<br/>" + escapeHtml(order.details) : ""}</p></div>
-      <div class="box"><div class="label">${meta.resultLabel}</div><p>${body}</p></div>
-      <div class="box"><div class="label">Status</div><p>${escapeHtml(formatStatus(order.status))}</p></div>
-      </body></html>`);
-    win.document.close();
-    // Print only once the logo has loaded, or it can come out blank.
-    const logo = win.document.querySelector("img");
-    const go = () => {
-      win.focus();
-      win.print();
-    };
-    if (logo && !logo.complete) {
-      logo.onload = go;
-      logo.onerror = go;
-    } else {
-      go();
-    }
+        ? resultValuesToHtml(order.result_values, escapeHtml)
+        : escapeHtml(order.result_text || resultDraft[order.id] || "—").replaceAll("\n", "<br/>");
+    const ok = printDiagnosticReport(
+      order,
+      { title: meta.reportTitle, resultLabel: meta.resultLabel, resultHtml },
+      printClinic(),
+    );
+    if (!ok) toast.error("Allow pop-ups to print");
   };
 
   return (
     <ClinicShell title={meta.title} subtitle={meta.subtitle}>
-      <div className="mb-6 grid gap-3 md:grid-cols-3">
+      <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-3 [&>:last-child:nth-child(odd)]:col-span-2 md:[&>:last-child:nth-child(odd)]:col-span-1">
         <StatTile label="Ready to start" value={active.filter((o) => o.status === "PaymentApproved").length} tone="navy" />
         <StatTile
           label="In progress"
@@ -270,6 +244,17 @@ export function DiagnosticUnitPortal({ kind }: { kind: UnitKind }) {
                         <span className="text-xs text-muted-foreground">
                           {order.encounter_number}
                         </span>
+                        {order.encounter_priority && order.encounter_priority !== "normal" ? (
+                          <span
+                            className={
+                              order.encounter_priority === "very_high"
+                                ? "rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-semibold text-rose-700"
+                                : "rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800"
+                            }
+                          >
+                            {order.encounter_priority === "very_high" ? "Very high" : "High"} priority
+                          </span>
+                        ) : null}
                       </div>
                       <p className="text-base font-semibold text-primary">
                         {order.patient_name}
@@ -342,7 +327,7 @@ export function DiagnosticUnitPortal({ kind }: { kind: UnitKind }) {
                           }
                         />
                       )}
-                      <div className="flex flex-wrap gap-2">
+                      <div className="flex flex-wrap items-center justify-end gap-2">
                         <LoadingButton
                           size="sm"
                           className={ctaButtonClass}

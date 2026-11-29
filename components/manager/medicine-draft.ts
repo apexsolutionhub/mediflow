@@ -140,7 +140,7 @@ export function validateDraft(
   return e;
 }
 
-export function draftToPayload(draft: MedicineDraft, { mode, original }: { mode: "intake" | "edit"; original?: Medicine | null }) {
+export function draftToPayload(draft: MedicineDraft, { original }: { mode: "intake" | "edit"; original?: Medicine | null }) {
   const payload: Record<string, unknown> = {
     name: draft.name.trim(),
     category: draft.category,

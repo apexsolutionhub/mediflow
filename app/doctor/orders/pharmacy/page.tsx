@@ -11,6 +11,7 @@ import {
   Plus,
   Store,
   Trash2,
+  TriangleAlert,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -45,7 +46,11 @@ import {
   SectionCard,
   StatusPill,
 } from "@/components/ui-chrome";
+import { useDuplicateConfirm } from "@/components/duplicate-confirm";
+import { DatePicker } from "@/components/date-picker";
+import { Checkbox } from "@/components/ui/checkbox";
 import { api } from "@/lib/api";
+import { DuplicateDeclined, sendWithDuplicateCheck } from "@/lib/duplicate";
 import {
   MEDICINE_FREQUENCY_OPTIONS,
   type Medicine,
@@ -55,7 +60,6 @@ import {
 } from "@/lib/clinic";
 import { fetchClinicCatalog } from "@/lib/hooks/use-clinic-catalog";
 import {
-  capacityFor,
   countWord,
   isSplittable,
   looseName,
@@ -68,6 +72,15 @@ import {
 import { useEncounterBoard } from "@/hooks/use-encounter-board";
 import { cn } from "@/lib/utils";
 
+type StockCheck = {
+  stock_text: string;
+  alert_level: number;
+  clinic_quantity: number;
+  external_quantity: number;
+  low: boolean;
+  message: string;
+};
+
 type RxLine = {
   id: string;
   /** The inventory medicine picked (for price and stock), or null for an outside medicine. */
@@ -79,8 +92,33 @@ type RxLine = {
   inInventory: boolean;
   dose: string;
   frequency: string;
-  duration: string;
+  /** Treatment end picked on the calendar, or null while "till medicine ends" is ticked. */
+  durationEnd: Date | null;
+  tillEnds: boolean;
 };
+
+const isoDay = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+/** Same rules as the server: not expired, and at least 5 days past the end of treatment (warn up to 10). */
+function expiryNote(line: RxLine): { text: string; bad: boolean } | null {
+  const expiry = line.medicine?.expiry_date;
+  if (!line.inInventory || !expiry) return null;
+  const exp = new Date(`${expiry.slice(0, 10)}T00:00:00`);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  if (exp < today) return { text: "This batch has expired and can't be ordered.", bad: true };
+  if (line.tillEnds || !line.durationEnd) {
+    const left = Math.round((exp.getTime() - today.getTime()) / 86400000);
+    return left <= 10 ? { text: `Expires in ${left} day(s). The pharmacist will warn the patient.`, bad: false } : null;
+  }
+  const end = new Date(line.durationEnd);
+  end.setHours(0, 0, 0, 0);
+  const gap = Math.round((exp.getTime() - end.getTime()) / 86400000);
+  if (gap < 5) return { text: `Expires only ${Math.max(gap, 0)} day(s) after treatment ends. It needs at least 5.`, bad: true };
+  if (gap <= 10) return { text: `Expires ${gap} days after treatment ends. The patient will be warned.`, bad: false };
+  return null;
+}
 
 function newLine(): RxLine {
   return {
@@ -93,7 +131,8 @@ function newLine(): RxLine {
     inInventory: false,
     dose: "",
     frequency: MEDICINE_FREQUENCY_OPTIONS[0]?.value || "Morning one · Night one",
-    duration: "",
+    durationEnd: null,
+    tillEnds: true,
   };
 }
 
@@ -371,10 +410,28 @@ function RxAmount({
 }) {
   const split = isSplittable(medicine);
   const qty = Number(quantity) || 0;
-  const cap = capacityFor(medicine, saleUnit);
-  const over = qty > cap;
+  const [check, setCheck] = useState<StockCheck | null>(null);
   const unitWord = saleUnit === "loose" ? looseName(medicine) : packName(medicine);
   const lineTotal = qty * unitPriceFor(medicine, saleUnit);
+
+  // Tell the doctor before sending when the order would pass the medicine's low-stock alert level.
+  useEffect(() => {
+    if (qty < 1) {
+      setCheck(null);
+      return;
+    }
+    let live = true;
+    const timer = setTimeout(() => {
+      api
+        .get("/clinic/orders/stock_check/", { params: { medicine: medicine.id, quantity: qty, sale_unit: saleUnit } })
+        .then((res) => live && setCheck(res.data as StockCheck))
+        .catch(() => live && setCheck(null));
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [medicine.id, qty, saleUnit]);
 
   return (
     <div className="space-y-2 rounded-2xl border border-(--role)/20 bg-(--role)/5 p-3 animate-in fade-in-0 slide-in-from-top-1 duration-200">
@@ -398,7 +455,7 @@ function RxAmount({
             type="number"
             min={1}
             inputMode="numeric"
-            className={cn("h-11 w-28 rounded-2xl bg-white shadow-sm", over && "border-rose-400")}
+            className="h-11 w-28 rounded-2xl bg-white shadow-sm"
             value={quantity}
             onChange={(e) => onChange({ quantity: e.target.value })}
           />
@@ -428,13 +485,26 @@ function RxAmount({
           <p className="pb-2.5 text-sm font-medium text-primary/80">{countWord(unitWord, qty || 1)}</p>
         )}
       </div>
-      <p className={cn("text-xs", over ? "font-semibold text-rose-600" : "text-muted-foreground")}>
-        {over
-          ? `Only ${stockText(medicine)} in stock.`
-          : qty > 0
-            ? `${countWord(unitWord, qty)} × ${money(unitPriceFor(medicine, saleUnit))} = ${money(lineTotal)} ETB · in stock ${stockText(medicine)}`
-            : `In stock ${stockText(medicine)}`}
+      <p className="text-xs text-muted-foreground">
+        {qty > 0
+          ? `${countWord(unitWord, qty)} × ${money(unitPriceFor(medicine, saleUnit))} = ${money(lineTotal)} ETB · in stock ${stockText(medicine)}`
+          : `In stock ${stockText(medicine)}`}
       </p>
+      {check?.message ? (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-xl border border-amber-300/70 bg-linear-to-r from-amber-50 to-white px-3 py-2.5 text-xs leading-5 text-amber-950"
+        >
+          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-700" />
+          <div>
+            <p className="font-semibold">Low stock · external pharmacy order</p>
+            <p className="text-amber-900/85">{check.message}</p>
+            <p className="mt-1 text-amber-900/70">
+              The external part is not billed here and does not reach reception or the clinic pharmacist. It is printed for the patient at checkout.
+            </p>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -452,6 +522,10 @@ export default function DoctorPharmacyPrescriptionPage() {
   const [lines, setLines] = useState<RxLine[]>([newLine()]);
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [confirmDuplicate, duplicateDialog] = useDuplicateConfirm({
+    title: "Already prescribed in this visit",
+    confirmLabel: "Send again",
+  });
   const [batchDialog, setBatchDialog] = useState<{
     lineId: string;
     batches: Medicine[];
@@ -534,10 +608,6 @@ export default function DoctorPharmacyPrescriptionPage() {
           toast.error(`Enter how many ${line.medicineName} to give`);
           return;
         }
-        if (qty > capacityFor(line.medicine, line.saleUnit)) {
-          toast.error(`${line.medicineName}: only ${stockText(line.medicine)} in stock`);
-          return;
-        }
       }
       if (!line.inInventory && !line.dose.trim()) {
         toast.error(`Enter a dose for ${line.medicineName} (not in clinic inventory)`);
@@ -558,22 +628,46 @@ export default function DoctorPharmacyPrescriptionPage() {
               )}`
             : null,
           `Freq: ${line.frequency}`,
-          line.duration.trim()
-            ? `Duration: ${line.duration.trim()}`
-            : "Duration: till medicine ends",
+          line.tillEnds || !line.durationEnd
+            ? "Duration: till medicine ends"
+            : `Duration: until ${isoDay(line.durationEnd)}`,
           line.inInventory ? "Fulfillment: clinic pharmacy" : "Fulfillment: external (print at checkout)",
           notes.trim() || null,
         ].filter(Boolean);
 
-        await api.post("/clinic/orders/", {
-          encounter: current.id,
-          order_type: "prescription",
-          details: parts.join(" · "),
-          medicine: line.medicineId || undefined,
-          medicine_name: line.inInventory ? undefined : line.medicineName.trim(),
-          quantity: line.inInventory ? Number(line.quantity) : undefined,
-          sale_unit: line.inInventory ? line.saleUnit : undefined,
-        });
+        try {
+          const saved = await sendWithDuplicateCheck(
+            (extra) =>
+              api.post("/clinic/orders/", {
+                encounter: current.id,
+                order_type: "prescription",
+                details: parts.join(" · "),
+                medicine: line.medicineId || undefined,
+                medicine_name: line.inInventory ? undefined : line.medicineName.trim(),
+                quantity: line.inInventory ? Number(line.quantity) : undefined,
+                sale_unit: line.inInventory ? line.saleUnit : undefined,
+                till_medicine_ends: line.tillEnds || !line.durationEnd,
+                duration_end: !line.tillEnds && line.durationEnd ? isoDay(line.durationEnd) : undefined,
+                ...extra,
+              }),
+            confirmDuplicate,
+          );
+          if (saved.data?.expiry_warning) {
+            toast.warning(`${line.medicineName}: ${saved.data.expiry_warning}`, { duration: 9000 });
+          }
+          const split = saved.data?.stock_split as
+            | { clinic_quantity: number; external_quantity: number }
+            | undefined;
+          if (split) {
+            toast.info(
+              split.clinic_quantity > 0
+                ? `${line.medicineName}: ${split.clinic_quantity} from the clinic pharmacy, ${split.external_quantity} on an external pharmacy order.`
+                : `${line.medicineName}: the whole order is an external pharmacy order.`,
+            );
+          }
+        } catch (error) {
+          if (!(error instanceof DuplicateDeclined)) throw error;
+        }
       }
       toast.success(
         ready.length === 1 ? "Prescription sent" : `${ready.length} medicines ordered`,
@@ -782,19 +876,39 @@ export default function DoctorPharmacyPrescriptionPage() {
                           />
                         </div>
                         <div className="space-y-1.5">
-                          <FieldLabel htmlFor={`duration-${line.id}`} hint="Optional">
+                          <FieldLabel htmlFor={`duration-${line.id}`} hint="Calendar or till it ends">
                             Duration
                           </FieldLabel>
-                          <div className="relative">
-                            <Clock3 className="pointer-events-none absolute top-1/2 left-3.5 size-3.5 -translate-y-1/2 text-muted-foreground/70" />
-                            <Input
-                              id={`duration-${line.id}`}
-                              className="h-11 rounded-2xl border-primary/12 bg-white pl-9 shadow-sm"
-                              placeholder="Till medicine ends"
-                              value={line.duration}
-                              onChange={(e) => updateLine(line.id, { duration: e.target.value })}
+                          <label
+                            className={`flex h-11 cursor-pointer items-center gap-3 rounded-2xl border px-3.5 text-sm font-medium transition-colors ${
+                              line.tillEnds
+                                ? "border-primary/40 bg-linear-to-r from-primary/10 to-cta/5 text-primary shadow-sm"
+                                : "border-primary/12 bg-background text-foreground hover:border-primary/30 hover:bg-primary/5"
+                            }`}
+                          >
+                            <Checkbox
+                              checked={line.tillEnds}
+                              onCheckedChange={(v) => updateLine(line.id, { tillEnds: v === true, durationEnd: v === true ? null : line.durationEnd })}
                             />
-                          </div>
+                            <span className="flex flex-1 items-center gap-2">
+                              <Clock3 className="size-4 shrink-0 opacity-70" />
+                              Till medicine ends
+                            </span>
+                          </label>
+                          {!line.tillEnds ? (
+                            <DatePicker
+                              value={line.durationEnd}
+                              onChange={(d) => updateLine(line.id, { durationEnd: d ?? null })}
+                              placeholder="Treatment ends on…"
+                              className="h-11 w-full justify-between rounded-2xl border-primary/12 px-3.5 font-normal"
+                              fromDate={new Date()}
+                            />
+                          ) : null}
+                          {expiryNote(line) ? (
+                            <p className={expiryNote(line)!.bad ? "text-xs font-medium text-rose-700" : "text-xs font-medium text-amber-700"}>
+                              {expiryNote(line)!.text}
+                            </p>
+                          ) : null}
                         </div>
                       </div>
                     </div>
@@ -879,7 +993,7 @@ export default function DoctorPharmacyPrescriptionPage() {
               <div className="space-y-3">
                 {history.map((order) => {
                   const parsed = parseRxDetails(order.details || "");
-                  const isExternal = /external|outside/i.test(order.details || "");
+                  const isExternal = order.fulfillment === "external_print" || /external|outside/i.test(order.details || "");
                   return (
                     <QueueItem key={order.id}>
                       <div className="flex items-start justify-between gap-3">
@@ -914,7 +1028,16 @@ export default function DoctorPharmacyPrescriptionPage() {
                             ) : null}
                           </div>
                         </div>
-                        <StatusPill tone={orderTone(order.status)}>{formatStatus(order.status)}</StatusPill>
+                        {isExternal ? (
+                          <div className="flex flex-col items-end gap-1 text-right">
+                            <StatusPill tone="orange">External pharmacy</StatusPill>
+                            <span className="max-w-44 text-[11px] leading-4 text-muted-foreground">
+                              Nothing to pay here. It is printed for the patient at checkout.
+                            </span>
+                          </div>
+                        ) : (
+                          <StatusPill tone={orderTone(order.status)}>{formatStatus(order.status)}</StatusPill>
+                        )}
                       </div>
                     </QueueItem>
                   );
@@ -934,6 +1057,7 @@ export default function DoctorPharmacyPrescriptionPage() {
           setBatchDialog(null);
         }}
       />
+      {duplicateDialog}
     </ClinicShell>
   );
 }

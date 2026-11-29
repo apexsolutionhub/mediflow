@@ -29,7 +29,7 @@ export default function NurseBoardPage() {
       title="Open encounters"
       subtitle="Tap a patient card to document notes and vitals for that visit."
     >
-      <div className="mb-6 grid gap-3 sm:grid-cols-3">
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 [&>:last-child:nth-child(odd)]:col-span-2 sm:[&>:last-child:nth-child(odd)]:col-span-1">
         <StatTile label="Open encounters" value={encounters.length} tone="navy" />
         <StatTile label="Active care" value={activeCount} tone="green" />
         <StatTile
@@ -81,9 +81,16 @@ export default function NurseBoardPage() {
                           <p className="mt-1 text-xs text-muted-foreground">{item.number}</p>
                         </div>
                       </div>
-                      <StatusPill tone={item.status === "active" ? "green" : "orange"}>
-                        {item.status}
-                      </StatusPill>
+                      <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                        {item.priority && item.priority !== "normal" ? (
+                          <StatusPill tone={item.priority === "very_high" ? "red" : "orange"}>
+                            {item.priority === "very_high" ? "Very high" : "High"}
+                          </StatusPill>
+                        ) : null}
+                        <StatusPill tone={item.status === "active" ? "green" : "orange"}>
+                          {item.status}
+                        </StatusPill>
+                      </div>
                     </div>
                   </QueueItem>
                 </button>

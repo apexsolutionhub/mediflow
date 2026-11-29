@@ -1,5 +1,6 @@
 "use client";
 
+import { usePageRefresh } from "@/lib/page-refresh";
 import { useCallback, useEffect, useState } from "react";
 import { Plus, Trash2, Truck } from "lucide-react";
 import { toast } from "sonner";
@@ -35,6 +36,7 @@ export default function ManagerSuppliersPage() {
     setSuppliers(Array.isArray(data) ? data : (data.results ?? []));
     setLoaded(true);
   }, []);
+  usePageRefresh(() => load());
 
   useEffect(() => {
     load().catch(() => toast.error("Could not load suppliers"));

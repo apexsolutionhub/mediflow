@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ImagePlus, X } from "lucide-react";
+import { CheckCircle2, ImagePlus, OctagonAlert, TriangleAlert, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { isCloudinaryConfigured, uploadImageToCloudinary } from "@/lib/cloudinary";
@@ -33,6 +33,8 @@ const TAG_SELECTED: Record<ReportTag, string> = {
   critical: "border-red-600 bg-red-600 text-white shadow-md shadow-red-600/25",
 };
 
+const TAG_ICON = { normal: CheckCircle2, abnormal: TriangleAlert, critical: OctagonAlert } as const;
+
 const TAG_EDGE: Record<ReportTag, string> = {
   normal: "border-l-emerald-500",
   abnormal: "border-l-amber-500 bg-amber-50/40",
@@ -59,7 +61,19 @@ export function ReportTagBadge({ tag }: { tag: ReportTag }) {
 }
 
 const areaClass =
-  "min-h-20 w-full rounded-xl border border-primary/12 bg-white px-3 py-2 text-sm shadow-sm outline-none focus:ring-2 focus:ring-cta/20";
+  "min-h-20 w-full rounded-xl border border-primary/12 bg-white px-3.5 py-2.5 text-sm leading-6 shadow-sm outline-none transition placeholder:text-muted-foreground/70 focus:border-cta/40 focus:ring-2 focus:ring-cta/20";
+
+function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <label className="block">
+      <span className="mb-1.5 flex items-baseline justify-between gap-2">
+        <span className="text-sm font-semibold text-primary">{label}</span>
+        {hint ? <span className="text-xs font-normal text-muted-foreground">{hint}</span> : null}
+      </span>
+      {children}
+    </label>
+  );
+}
 
 export function RadiologyReportForm({
   draft,
@@ -99,66 +113,72 @@ export function RadiologyReportForm({
   };
 
   return (
-    <div className="space-y-3">
-      <label className="block text-xs font-semibold text-primary/80">
-        Technique (optional)
+    <div className="space-y-4">
+      <Field label="Technique" hint="Optional">
         <textarea
-          className={cn(areaClass, "mt-1 min-h-14")}
+          className={cn(areaClass, "min-h-14")}
           placeholder="e.g. Chest PA erect, no contrast"
           value={draft.technique}
           onChange={(e) => onChange({ ...draft, technique: e.target.value })}
         />
-      </label>
-      <label className="block text-xs font-semibold text-primary/80">
-        Findings
+      </Field>
+      <Field label="Findings" hint="What the images show">
         <textarea
-          className={cn(areaClass, "mt-1")}
+          className={cn(areaClass, "min-h-28")}
+          placeholder="Describe what you see, structure by structure"
           value={draft.findings}
           onChange={(e) => onChange({ ...draft, findings: e.target.value })}
         />
-      </label>
-      <label className="block text-xs font-semibold text-primary/80">
-        Impression
+      </Field>
+      <Field label="Impression" hint="One-line conclusion">
         <textarea
-          className={cn(areaClass, "mt-1 min-h-14")}
-          placeholder="One-line conclusion"
+          className={cn(areaClass, "min-h-14")}
+          placeholder="e.g. No acute cardiopulmonary abnormality"
           value={draft.impression}
           onChange={(e) => onChange({ ...draft, impression: e.target.value })}
         />
-      </label>
+      </Field>
 
       <div>
-        <p className="mb-1.5 text-xs font-semibold text-primary/80">Overall result</p>
-        <div className="flex flex-wrap gap-1.5">
-          {(["normal", "abnormal", "critical"] as const).map((tag) => (
-            <button
-              key={tag}
-              type="button"
-              onClick={() => onChange({ ...draft, tag })}
-              className={cn(
-                "rounded-lg border px-4 py-1.5 text-sm font-medium capitalize transition",
-                draft.tag === tag
-                  ? TAG_SELECTED[tag]
-                  : "border-slate-200 bg-white text-primary hover:border-(--role)/40 hover:bg-(--role)/6",
-              )}
-            >
-              {tag}
-            </button>
-          ))}
+        <p className="mb-1.5 text-sm font-semibold text-primary">Overall result</p>
+        <div className="grid grid-cols-3 gap-2">
+          {(["normal", "abnormal", "critical"] as const).map((tag) => {
+            const Icon = TAG_ICON[tag];
+            return (
+              <button
+                key={tag}
+                type="button"
+                aria-pressed={draft.tag === tag}
+                onClick={() => onChange({ ...draft, tag })}
+                className={cn(
+                  "flex h-11 items-center justify-center gap-1.5 rounded-xl border px-3 text-sm font-semibold capitalize transition",
+                  draft.tag === tag
+                    ? TAG_SELECTED[tag]
+                    : "border-primary/12 bg-white text-primary/80 hover:border-(--role)/40 hover:bg-(--role)/6",
+                )}
+              >
+                <Icon className="size-4" />
+                {tag}
+              </button>
+            );
+          })}
         </div>
       </div>
 
       <div>
-        <p className="mb-1.5 text-xs font-semibold text-primary/80">Images (optional)</p>
-        <div className="flex flex-wrap gap-2">
+        <p className="mb-1.5 flex items-baseline justify-between gap-2">
+          <span className="text-sm font-semibold text-primary">Images</span>
+          <span className="text-xs text-muted-foreground">Optional · up to 10</span>
+        </p>
+        <div className="flex flex-wrap gap-2.5">
           {draft.attachments.map((a, i) => (
-            <div key={a.url} className="relative">
+            <div key={a.url} className="group relative">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={a.url} alt={a.name} className="size-20 rounded-lg border object-cover" />
+              <img src={a.url} alt={a.name} className="size-24 rounded-xl border border-primary/10 object-cover shadow-sm" />
               <button
                 type="button"
                 aria-label={`Remove ${a.name}`}
-                className="absolute -top-1.5 -right-1.5 inline-flex size-5 items-center justify-center rounded-full bg-red-600 text-white"
+                className="absolute -top-2 -right-2 inline-flex size-6 items-center justify-center rounded-full bg-red-600 text-white shadow-md transition hover:scale-110"
                 onClick={() =>
                   onChange({
                     ...draft,
@@ -166,7 +186,7 @@ export function RadiologyReportForm({
                   })
                 }
               >
-                <X className="size-3" />
+                <X className="size-3.5" />
               </button>
             </div>
           ))}
@@ -174,10 +194,10 @@ export function RadiologyReportForm({
             type="button"
             disabled={uploading || !canUpload}
             onClick={() => fileRef.current?.click()}
-            className="inline-flex size-20 flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-(--role)/40 text-xs text-primary/70 transition-colors hover:bg-(--role)/8 disabled:opacity-50"
+            className="inline-flex size-24 flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-(--role)/35 bg-(--role)/4 text-xs font-medium text-primary/70 transition-colors hover:border-(--role)/60 hover:bg-(--role)/10 disabled:opacity-50"
           >
-            <ImagePlus className="size-5" />
-            {uploading ? "Uploading…" : "Add"}
+            <ImagePlus className="size-6 text-(--role)" />
+            {uploading ? "Uploading…" : "Add image"}
           </button>
           <input
             ref={fileRef}
@@ -189,7 +209,7 @@ export function RadiologyReportForm({
           />
         </div>
         {!canUpload ? (
-          <p className="mt-1 text-xs text-muted-foreground">
+          <p className="mt-1.5 text-xs text-muted-foreground">
             Image upload is not configured (Cloudinary env vars missing).
           </p>
         ) : null}
@@ -202,7 +222,7 @@ export function RadiologyReportView({ report }: { report: RadiologyReport }) {
   return (
     <div
       className={cn(
-        "space-y-3 rounded-xl border border-l-4 border-primary/10 bg-white p-3.5 text-sm",
+        "space-y-3.5 rounded-2xl border border-l-4 border-primary/10 bg-white p-4 text-sm shadow-sm",
         TAG_EDGE[report.tag] ?? TAG_EDGE.normal,
       )}
     >
@@ -219,7 +239,7 @@ export function RadiologyReportView({ report }: { report: RadiologyReport }) {
           {report.attachments.map((a) => (
             <a key={a.url} href={a.url} target="_blank" rel="noreferrer">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={a.url} alt={a.name} className="size-24 rounded-lg border object-cover" />
+              <img src={a.url} alt={a.name} className="size-24 rounded-xl border border-primary/10 object-cover shadow-sm transition hover:scale-105" />
             </a>
           ))}
         </div>

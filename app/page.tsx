@@ -16,7 +16,7 @@ import {
 import CustomFormField, { formFieldTypes } from "@/components/customFormField";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { SubmitButton } from "@/components/ui/submit-button";
-import { ROLE_HOME, api, persistSession } from "@/lib/api";
+import { api, persistSession } from "@/lib/api";
 import { fetchSignupStatus } from "@/lib/signup-api";
 import { saveSignupPending } from "@/lib/signup-pending";
 import { saveRenewalPending } from "@/lib/renewal-pending";

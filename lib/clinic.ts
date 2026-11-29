@@ -20,6 +20,8 @@ export type BillableItem = {
   paid_amount: string | number;
   payment_status: string;
   total_amount?: string | number;
+  vat_amount?: string | number;
+  service?: number | null;
 };
 
 export type LabParameter = {
@@ -77,6 +79,11 @@ export type ClinicalOrder = {
   medicine_stock_text?: string;
   medicine_stock_after_text?: string;
   medicine_can_dispense?: boolean;
+  expiry_warning?: string;
+  /** The visit's priority: queues are sorted by it. */
+  encounter_priority?: Priority;
+  duration_end?: string | null;
+  till_medicine_ends?: boolean;
   quantity?: number;
   sale_unit?: "pack" | "loose" | string;
   dispense_quantity?: number | null;
@@ -89,30 +96,117 @@ export type ClinicalOrder = {
   medicine?: number | null;
 };
 
+/** One vital sign with its readable label and unit, as the server describes it. */
+export type VitalReading = { key: string; label: string; unit: string; value: string };
+
+export type NurseNote = {
+  id: number;
+  note_type: string;
+  assessment_type?: string;
+  stage?: string;
+  assessment_label?: string;
+  stage_label?: string;
+  content: string;
+  vitals?: Record<string, unknown>;
+  vitals_display?: VitalReading[];
+  created_by_name?: string;
+  created_at?: string;
+};
+
+export type PaymentRecord = {
+  id: number;
+  receipt_number: string;
+  invoice_number?: string;
+  amount: string | number;
+  tender_method: string;
+  created_at?: string;
+  processed_by_name?: string;
+  vat_amount?: string | number;
+  discount_amount?: string | number;
+  discount_rule_name?: string;
+  forgiven_amount?: string | number;
+  patient_name?: string;
+  encounter?: number;
+  encounter_number?: string;
+  paid_by_name?: string;
+};
+
+export type ForgivenAmount = {
+  id: number;
+  encounter: number;
+  encounter_number?: string;
+  patient_name?: string;
+  amount: string | number;
+  amount_due?: string | number;
+  reason: string;
+  status: "pending" | "approved" | "declined" | "applied" | "superseded";
+  requested_by_name?: string;
+  decided_by_name?: string;
+  decided_at?: string | null;
+  decision_note?: string;
+  created_at?: string;
+};
+
+export type PaymentRule = {
+  id: number;
+  kind: "discount" | "refund";
+  name: string;
+  reason: string;
+  all_services: boolean;
+  service_ids: number[];
+  service_names: string[];
+  percent: string | number;
+};
+
+export type BillingReport = {
+  gross_revenue: number | string;
+  refunds: number | string;
+  net_revenue: number | string;
+  vat_collected: number | string;
+  vat_percent: number | string;
+  discount_total: number | string;
+  forgiven_total: number | string;
+  discounts: { when: string; patient: string; amount: number | string; rule: string; reason: string; by: string }[];
+  forgiven: { when: string; patient: string; amount: number | string; reason: string; by: string; approved_by: string }[];
+  refund_rows: { when: string; patient: string; amount: number | string; reason: string; rule: string; by: string }[];
+  merged_payments: {
+    invoice: string;
+    when: string;
+    patient: string;
+    by: string;
+    parts: { method: string; amount: number | string }[];
+    total: number | string;
+  }[];
+  paid_for_others: { when: string; payer: string; patient: string; amount: number | string; by: string }[];
+};
+
 export type Encounter = {
   id: number;
   number: string;
   status: string;
   arrival_type: string;
+  priority?: Priority;
+  discount_rule?: number | null;
+  discount_rule_name?: string;
+  refund_rule?: number | null;
+  refund_rule_name?: string;
   amount_due?: number;
   patient: Patient;
   billables: BillableItem[];
   orders: ClinicalOrder[];
-  payments?: { id: number; receipt_number: string; amount: string | number; tender_method: string }[];
+  payments?: PaymentRecord[];
+  refunds?: { id: number; amount: string | number; reason: string; created_at: string }[];
+  vat_total?: number | string;
+  forgiveness?: ForgivenAmount | null;
   chart?: {
     chief_complaint?: string;
     examination?: string;
     diagnosis?: string;
     clinical_notes?: string;
     treatment_plan?: string;
+    allergies?: string;
   };
-  nurse_notes?: {
-    id: number;
-    note_type: string;
-    content: string;
-    vitals?: Record<string, unknown>;
-    created_at?: string;
-  }[];
+  nurse_notes?: NurseNote[];
   external_prescriptions?: {
     id: number;
     details: string;
@@ -121,6 +215,13 @@ export type Encounter = {
   closed_at?: string | null;
   follow_up_appointments?: Appointment[];
   referrals?: Referral[];
+};
+
+export type ReferralResult = {
+  type: string;
+  name: string;
+  values: { name: string; value: string; unit: string; flag: string }[];
+  summary: string;
 };
 
 export type Referral = {
@@ -132,13 +233,34 @@ export type Referral = {
   external_institution?: string;
   diagnosis?: string;
   lab_summary?: string;
-  approval_status?: "pending" | "approved" | "rejected" | string;
+  approval_status?: "pending" | "approved" | "rejected" | "disqualified" | string;
   approved_at?: string | null;
   created_at?: string;
   patient_name?: string;
   encounter_number?: string;
+  from_branch?: string;
   created_by_name?: string;
   approved_by_name?: string;
+  priority?: Priority;
+  reception_approved_at?: string | null;
+  reception_approved_by_name?: string;
+  printed_at?: string | null;
+  disqualified_reason?: string;
+  results?: ReferralResult[];
+  print_blocker?: string;
+  handover?: {
+    name: string;
+    age: number;
+    sex: string;
+    phone: string;
+    address: string;
+    diagnosis: string;
+    lab_summary: string;
+    results: ReferralResult[];
+    priority: Priority;
+    from_branch: string;
+  };
+  received_encounter?: string;
 };
 
 export type BillableService = {
@@ -153,6 +275,7 @@ export type BillableService = {
   is_active: boolean;
   auto_add_on_registration?: boolean;
   requires_payment_before_work?: boolean;
+  includes_referral_patients?: boolean;
   internal_notes?: string;
   parameters?: LabParameter[];
 };
@@ -315,6 +438,39 @@ export type Appointment = {
   patient_name?: string;
   scheduled_at: string;
   reason: string;
+  kind?: "registry" | "follow_up";
+  encounter_number?: string;
+  status?: AppointmentStatus;
+  status_label?: string;
+  /** Today by the clinic's clock: a no-show can only be recorded on the day. */
+  is_today?: boolean;
+  rescheduled_count?: number;
+  priority?: Priority;
+  patient_mrn?: string;
+  patient_phone?: string;
+  discount_rule?: number | null;
+  discount_rule_name?: string;
+  refund_rule?: number | null;
+  refund_rule_name?: string;
+  merged_with?: number | null;
+  merged_with_name?: string;
+};
+
+export type AppointmentStatus = "scheduled" | "rescheduled" | "done" | "no_show" | "cancelled";
+export type Priority = "very_high" | "high" | "normal";
+
+export const PRIORITY_LABEL: Record<Priority, string> = {
+  very_high: "Very high",
+  high: "High",
+  normal: "Normal",
+};
+
+export const APPOINTMENT_STATUS_LABEL: Record<AppointmentStatus, string> = {
+  scheduled: "Scheduled",
+  rescheduled: "Rescheduled",
+  done: "Done",
+  no_show: "No-show",
+  cancelled: "Cancelled",
 };
 
 export type EquipmentTicket = {
@@ -337,6 +493,8 @@ export type DashboardStats = {
   low_stock: number;
   open_tickets: number;
   today_revenue: number | string;
+  today_refunds?: number | string;
+  pending_forgiven?: number;
 };
 
 export type ManagerReportPeriod =
@@ -384,6 +542,23 @@ export type ManagerReport = {
   referrals: number;
   low_stock: number;
   open_tickets: number;
+  billing?: BillingReport;
+  priority_breakdown?: { priority: string; label: string; count: number }[];
+  treatment?: { assigned: number; with_results: number; expired_unfilled: number };
+  expiry_warnings?: number;
+  referral_patients?: {
+    patient: string;
+    when: string;
+    referred_from: string;
+    referred_to: string;
+    department: string;
+    diagnosis: string;
+    priority: string;
+    approved_by: string;
+    visit: string;
+  }[];
+  referred_out?: number;
+  appointments?: { total: number; by_status: { status: string; label: string; count: number }[] };
   revenue_by_day?: { date: string; total: number | string; count: number }[];
   visits_by_day?: { date: string; count: number }[];
   tender_breakdown?: { method: string; total: number | string; count: number }[];
@@ -441,4 +616,47 @@ export function money(value: string | number | undefined | null) {
   const n = Number(value ?? 0);
   if (Number.isNaN(n)) return "0";
   return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
+
+export type TreatmentField = {
+  id: number;
+  name: string;
+  result_type: "numeric" | "choice" | "text";
+  unit: string;
+  ref_low: string | number | null;
+  ref_high: string | number | null;
+  critical_low: string | number | null;
+  critical_high: string | number | null;
+  choices: string;
+  choice_list: string[];
+  reference_text: string;
+  value: string;
+  flag: string;
+};
+
+export type TreatmentAssignment = {
+  id: number;
+  encounter: number;
+  encounter_number: string;
+  patient_name: string;
+  patient_mrn: string;
+  encounter_status: string;
+  stage: string;
+  stage_label: string;
+  status: "active" | "expired";
+  created_by_name: string;
+  created_at: string;
+  expired_at: string | null;
+  results_by_name: string;
+  results_at: string | null;
+  reassigned_from: number | null;
+  filled_count: number;
+  fields: TreatmentField[];
+};
+
+export function flagTone(flag: string): "green" | "orange" | "red" | "muted" {
+  if (flag === "normal") return "green";
+  if (flag === "critical") return "red";
+  if (flag) return "orange";
+  return "muted";
 }

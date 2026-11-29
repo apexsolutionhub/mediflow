@@ -1,7 +1,7 @@
 "use client";
 
 import { AlertTriangle, UserRound } from "lucide-react";
-import type { Encounter } from "@/lib/clinic";
+import { PRIORITY_LABEL, type Encounter } from "@/lib/clinic";
 import { cn } from "@/lib/utils";
 
 /** Compact patient context strip used across clinic feature pages. */
@@ -37,6 +37,20 @@ export function VisitPatientStrip({
             </p>
           </div>
         </div>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+        {encounter.priority && encounter.priority !== "normal" ? (
+          <span
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold",
+              encounter.priority === "very_high"
+                ? "border-rose-300 bg-rose-100 text-rose-800"
+                : "border-amber-300 bg-amber-100 text-amber-900",
+            )}
+          >
+            <span className={cn("size-1.5 rounded-full", encounter.priority === "very_high" ? "bg-rose-500" : "bg-amber-500")} />
+            {PRIORITY_LABEL[encounter.priority]} priority
+          </span>
+        ) : null}
         {patient?.allergies ? (
           <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700">
             <AlertTriangle className="size-3" />
@@ -47,6 +61,7 @@ export function VisitPatientStrip({
             No known allergies
           </span>
         )}
+        </div>
       </div>
     </div>
   );

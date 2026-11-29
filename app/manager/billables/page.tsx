@@ -1,15 +1,29 @@
 "use client";
 
+import { usePageRefresh } from "@/lib/page-refresh";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
+import { ToggleCard } from "@/components/manager/ToggleCard";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Building2,
   Check,
   ChevronDown,
   FlaskConical,
   Pencil,
+  Power,
+  Share2,
   Tags,
   Trash2,
+  UserPlus,
+  Wallet,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -73,6 +87,7 @@ type ServiceFormValues = {
   is_active: boolean;
   auto_add_on_registration: boolean;
   requires_payment_before_work: boolean;
+  includes_referral_patients: boolean;
   internal_notes: string;
 };
 
@@ -87,6 +102,7 @@ const defaultServiceValues = (): ServiceFormValues => ({
   is_active: true,
   auto_add_on_registration: false,
   requires_payment_before_work: true,
+  includes_referral_patients: false,
   internal_notes: "",
 });
 
@@ -106,6 +122,7 @@ function serviceToFormValues(s: BillableService): ServiceFormValues {
     is_active: s.is_active !== false,
     auto_add_on_registration: Boolean(s.auto_add_on_registration),
     requires_payment_before_work: s.requires_payment_before_work !== false,
+    includes_referral_patients: Boolean(s.includes_referral_patients),
     internal_notes: s.internal_notes ?? "",
   };
 }
@@ -207,6 +224,7 @@ export default function ManagerBillablesPage() {
     setServices(svc);
     setDepartments(depts);
   }, []);
+  usePageRefresh(() => load(true));
 
   useEffect(() => {
     load().catch(() => toast.error("Could not load catalog"));
@@ -232,15 +250,8 @@ export default function ManagerBillablesPage() {
   };
 
   const startEditService = (service: BillableService) => {
-    setServicesOpen(true);
     setEditingServiceId(service.id);
     serviceForm.reset(serviceToFormValues(service));
-    requestAnimationFrame(() => {
-      document.getElementById("billable-service-form")?.scrollIntoView({
-        behavior: "smooth",
-        block: "nearest",
-      });
-    });
   };
 
   const saveService = async (values: ServiceFormValues) => {
@@ -386,7 +397,7 @@ export default function ManagerBillablesPage() {
       title="Billable catalog"
       subtitle="Services and departments reception charges against."
     >
-      <div className="mb-6 grid gap-3 sm:grid-cols-3">
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 [&>:last-child:nth-child(odd)]:col-span-2 sm:[&>:last-child:nth-child(odd)]:col-span-1">
         <StatTile label="Billable services" value={services.length} tone="navy" />
         <StatTile label="Departments" value={activeDepartments.length} tone="green" />
         <StatTile label="Active catalog" value={activeServiceCount} tone="orange" />
@@ -469,8 +480,8 @@ export default function ManagerBillablesPage() {
         </SectionCard>
 
         <SectionCard
-          kicker="Live catalog"
-          title="Departments"
+          kicker="Live list"
+          title="Current departments"
           description="Rename or remove unused departments — linked services must be moved first."
           action={<StatusPill tone="green">{departments.length} total</StatusPill>}
         >
@@ -500,22 +511,7 @@ export default function ManagerBillablesPage() {
                             <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-linear-to-br from-(--role) to-(--role-2) text-white shadow-md shadow-(--role)/25">
                               <Building2 className="size-4.5" />
                             </span>
-                            {isEditing ? (
-                              <Input
-                                value={editDeptName}
-                                onChange={(e) => setEditDeptName(e.target.value)}
-                                className="h-11 max-w-xs rounded-xl"
-                                autoFocus
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter") {
-                                    e.preventDefault();
-                                    void saveDepartment(d);
-                                  }
-                                  if (e.key === "Escape") cancelEditDepartment();
-                                }}
-                              />
-                            ) : (
-                              <div className="min-w-0">
+                            <div className="min-w-0">
                                 <div className="flex flex-wrap items-center gap-2">
                                   <p className="truncate font-heading font-semibold text-primary">
                                     {d.name}
@@ -533,33 +529,8 @@ export default function ManagerBillablesPage() {
                                     : "Safe to delete when empty"}
                                 </p>
                               </div>
-                            )}
                           </div>
                           <div className="flex items-center gap-1.5">
-                            {isEditing ? (
-                              <>
-                                <Button
-                                  type="button"
-                                  size="icon-sm"
-                                  className="rounded-xl"
-                                  disabled={savingDeptId === d.id}
-                                  onClick={() => void saveDepartment(d)}
-                                >
-                                  <Check className="size-4" />
-                                  <span className="sr-only">Save</span>
-                                </Button>
-                                <Button
-                                  type="button"
-                                  size="icon-sm"
-                                  variant="outline"
-                                  className="rounded-xl"
-                                  onClick={cancelEditDepartment}
-                                >
-                                  <X className="size-4" />
-                                  <span className="sr-only">Cancel</span>
-                                </Button>
-                              </>
-                            ) : (
                               <>
                                 <Tooltip>
                                   <TooltipTrigger asChild>
@@ -594,7 +565,6 @@ export default function ManagerBillablesPage() {
                                   </TooltipContent>
                                 </Tooltip>
                               </>
-                            )}
                           </div>
                         </div>
                       </QueueItem>
@@ -620,7 +590,6 @@ export default function ManagerBillablesPage() {
           action={
             <div className="flex flex-wrap items-center justify-end gap-2">
               <StatusPill tone="navy">{services.length} services</StatusPill>
-              {editingServiceId ? <StatusPill tone="orange">Editing</StatusPill> : null}
               {activeServiceCount > 0 ? (
                 <StatusPill tone="green">{activeServiceCount} active</StatusPill>
               ) : null}
@@ -629,179 +598,16 @@ export default function ManagerBillablesPage() {
         >
         <SectionCard
           id="billable-service-form"
-          className={editingServiceId ? "order-0" : "order-2"}
+          className="order-2"
           kicker="Catalog"
-          title={editingServiceId ? "Edit billable service" : "Add billable services"}
-          description={
-            editingServiceId
-              ? "Update catalog details — changes apply to new orders and cashier entries."
-              : "Add one or many services in a single submit. Reception and doctors charge against these codes."
-          }
-          action={
-            editingServiceId ? (
-              <StatusPill tone="orange">Editing</StatusPill>
-            ) : undefined
-          }
+          title="Add billable services"
+          description="Add one or many services in a single submit. Reception and doctors charge against these codes. Edit an existing service from the list above."
         >
           {activeDepartments.length === 0 ? (
             <EmptyState
               title="Add a department first"
               hint="Create a department above before adding billable services."
             />
-          ) : editingServiceId ? (
-            <form className="grid gap-5" onSubmit={serviceForm.handleSubmit(saveService)}>
-              <div className="flex items-start gap-3 rounded-2xl border border-primary/10 bg-linear-to-r from-primary/5 via-transparent to-cta/5 px-4 py-4">
-                <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-(--role) to-(--role-2) text-white shadow-md shadow-(--role)/25">
-                  <Tags className="size-5" />
-                </span>
-                <div>
-                  <p className="font-heading text-sm font-semibold text-primary">Billable line item</p>
-                  <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                    Cashier totals use unit price × default quantity. One service can auto-add when
-                    reception registers a patient.
-                  </p>
-                </div>
-              </div>
-
-              <CustomFormField
-                control={serviceForm.control}
-                name="name"
-                fieldType={formFieldTypes.INPUT}
-                label="Service name"
-                placeholder="e.g. General consultation"
-              />
-              <CustomFormField
-                control={serviceForm.control}
-                name="description"
-                fieldType={formFieldTypes.TEXTAREA}
-                label="Description (patient-facing)"
-                placeholder="Shown on cashier and receipts"
-                description="Longer label reception sees when collecting payment."
-              />
-
-              <div className="rounded-2xl border border-primary/10 bg-slate-50/60 p-4">
-                <p className="mb-4 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                  Pricing & code
-                </p>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <CustomFormField
-                    control={serviceForm.control}
-                    name="code"
-                    fieldType={formFieldTypes.INPUT}
-                    label="Code"
-                    placeholder="CONSULT"
-                    description="Short unique ID for this clinic."
-                  />
-                  <CustomFormField
-                    control={serviceForm.control}
-                    name="unit_price"
-                    fieldType={formFieldTypes.INPUT}
-                    type="number"
-                    label="Unit price (ETB)"
-                    description="Price per unit before quantity."
-                  />
-                  <CustomFormField
-                    control={serviceForm.control}
-                    name="default_quantity"
-                    fieldType={formFieldTypes.INPUT}
-                    type="number"
-                    label="Default quantity"
-                    description="Applied when the service is added to a visit."
-                  />
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-primary/10 bg-slate-50/60 p-4">
-                <p className="mb-4 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                  Classification
-                </p>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <CustomFormField
-                    control={serviceForm.control}
-                    name="department"
-                    fieldType={formFieldTypes.SELECT}
-                    label="Department"
-                    options={departmentOptions}
-                  />
-                  <CustomFormField
-                    control={serviceForm.control}
-                    name="service_type"
-                    fieldType={formFieldTypes.SELECT}
-                    label="Service type"
-                    options={BILLABLE_SERVICE_TYPES.map((t) => ({
-                      label: t.label,
-                      value: t.value,
-                    }))}
-                    description="Used to filter doctor orders."
-                  />
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-primary/10 bg-slate-50/60 p-4">
-                <p className="mb-4 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                  Workflow rules
-                </p>
-                <div className="grid gap-4">
-                  <CustomFormField
-                    control={serviceForm.control}
-                    name="is_active"
-                    fieldType={formFieldTypes.SWITCH}
-                    label="Active in catalog"
-                    description="Inactive services are hidden from new orders."
-                  />
-                  <CustomFormField
-                    control={serviceForm.control}
-                    name="auto_add_on_registration"
-                    fieldType={formFieldTypes.SWITCH}
-                    label="Auto-add on registration"
-                    description={
-                      autoAddService
-                        ? `Currently: ${autoAddService.name}. Enabling replaces the existing auto-add service.`
-                        : "Adds this line when reception opens a new encounter (one per clinic)."
-                    }
-                  />
-                  <CustomFormField
-                    control={serviceForm.control}
-                    name="requires_payment_before_work"
-                    fieldType={formFieldTypes.SWITCH}
-                    label="Requires payment before clinical work"
-                    description="When off, orders using this service skip the payment queue."
-                  />
-                </div>
-              </div>
-
-              <CustomFormField
-                control={serviceForm.control}
-                name="internal_notes"
-                fieldType={formFieldTypes.TEXTAREA}
-                label="Internal notes (staff only)"
-                placeholder="Manager reminders — not shown to patients"
-              />
-
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="lg"
-                  className="h-11 rounded-xl"
-                  disabled={savingService}
-                  onClick={resetServiceForm}
-                >
-                  <X className="size-4" />
-                  Cancel edit
-                </Button>
-                <SubmitButton
-                  size="lg"
-                  disabled={savingService}
-                  className={cn("w-full sm:w-auto", ctaButtonClass)}
-                  loading={savingService}
-                  loadingLabel="Updating…"
-                >
-                  <Check className="size-4" />
-                  Update service
-                </SubmitButton>
-              </div>
-            </form>
           ) : (
             <ServiceBatchForm
               departmentOptions={departmentOptions}
@@ -819,9 +625,9 @@ export default function ManagerBillablesPage() {
 
         <SectionCard
           className="order-1"
-          kicker="Live catalog"
-          title="Billable services"
-          description="What reception sees when collecting payment — edit or deactivate from here."
+          kicker="Live list"
+          title="Current services"
+          description="What reception sees when collecting payment. Use the pencil to edit a service in a window."
           action={<StatusPill tone="navy">{services.length} services</StatusPill>}
         >
           {services.length === 0 ? (
@@ -860,7 +666,6 @@ export default function ManagerBillablesPage() {
                                 {s.auto_add_on_registration ? (
                                   <StatusPill tone="orange">On registration</StatusPill>
                                 ) : null}
-                                {isEditing ? <StatusPill tone="orange">Editing</StatusPill> : null}
                               </div>
                               {s.description ? (
                                 <p className="mt-1 text-sm leading-6 text-muted-foreground">
@@ -954,6 +759,256 @@ export default function ManagerBillablesPage() {
         </SectionCard>
         </BillablesCollapsibleSection>
       </div>
+
+      <Dialog
+        open={editingServiceId != null}
+        onOpenChange={(open) => {
+          if (!open && !savingService) resetServiceForm();
+        }}
+      >
+        <DialogContent className="max-h-[92vh] gap-5 overflow-y-auto p-6 sm:max-w-3xl">
+          <DialogHeader className="gap-3 text-left">
+            <div className="flex items-start gap-3">
+              <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-(--role) to-(--role-2) text-white shadow-md shadow-(--role)/25">
+                <Tags className="size-5" />
+              </span>
+              <div className="min-w-0">
+                <DialogTitle className="font-heading text-lg">Edit billable service</DialogTitle>
+                <DialogDescription className="mt-1 leading-6">
+                  Changes apply to new orders and cashier entries. Cashier totals use unit price × default quantity.
+                </DialogDescription>
+              </div>
+            </div>
+          </DialogHeader>
+  <form className="grid gap-5 pb-2" onSubmit={serviceForm.handleSubmit(saveService)}>
+            <CustomFormField
+              control={serviceForm.control}
+              name="name"
+              fieldType={formFieldTypes.INPUT}
+              label="Service name"
+              placeholder="e.g. General consultation"
+            />
+            <CustomFormField
+              control={serviceForm.control}
+              name="description"
+              fieldType={formFieldTypes.TEXTAREA}
+              label="Description (patient-facing)"
+              placeholder="Shown on cashier and receipts"
+              description="Longer label reception sees when collecting payment."
+            />
+
+            <div className="rounded-2xl border border-primary/10 bg-slate-50/60 p-4">
+              <p className="mb-4 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                Pricing & code
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <CustomFormField
+                  control={serviceForm.control}
+                  name="code"
+                  fieldType={formFieldTypes.INPUT}
+                  label="Code"
+                  placeholder="CONSULT"
+                  description="Short unique ID for this clinic."
+                />
+                <CustomFormField
+                  control={serviceForm.control}
+                  name="unit_price"
+                  fieldType={formFieldTypes.INPUT}
+                  type="number"
+                  label="Unit price (ETB)"
+                  description="Price per unit before quantity."
+                />
+                <CustomFormField
+                  control={serviceForm.control}
+                  name="default_quantity"
+                  fieldType={formFieldTypes.INPUT}
+                  type="number"
+                  label="Default quantity"
+                  description="Applied when the service is added to a visit."
+                />
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-primary/10 bg-slate-50/60 p-4">
+              <p className="mb-4 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                Classification
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <CustomFormField
+                  control={serviceForm.control}
+                  name="department"
+                  fieldType={formFieldTypes.SELECT}
+                  label="Department"
+                  options={departmentOptions}
+                />
+                <CustomFormField
+                  control={serviceForm.control}
+                  name="service_type"
+                  fieldType={formFieldTypes.SELECT}
+                  label="Service type"
+                  options={BILLABLE_SERVICE_TYPES.map((t) => ({
+                    label: t.label,
+                    value: t.value,
+                  }))}
+                  description="Used to filter doctor orders."
+                />
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-primary/10 bg-slate-50/60 p-4">
+              <p className="mb-4 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                Workflow rules
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Controller
+                  control={serviceForm.control}
+                  name="is_active"
+                  render={({ field }) => (
+                    <ToggleCard
+                      icon={<Power className="size-4" />}
+                      label="Active in catalog"
+                      hint="Inactive services are hidden from new orders."
+                      checked={Boolean(field.value)}
+                      onCheckedChange={field.onChange}
+                    />
+                  )}
+                />
+                <Controller
+                  control={serviceForm.control}
+                  name="requires_payment_before_work"
+                  render={({ field }) => (
+                    <ToggleCard
+                      icon={<Wallet className="size-4" />}
+                      label="Requires payment before work"
+                      hint="When off, orders using this service skip the payment queue."
+                      checked={Boolean(field.value)}
+                      onCheckedChange={field.onChange}
+                    />
+                  )}
+                />
+                <Controller
+                  control={serviceForm.control}
+                  name="auto_add_on_registration"
+                  render={({ field }) => (
+                    <ToggleCard
+                      icon={<UserPlus className="size-4" />}
+                      label="Auto-add on registration"
+                      hint={
+                        autoAddService
+                          ? `Currently: ${autoAddService.name}. Turning this on replaces it.`
+                          : "Added when reception opens a new visit (one per clinic)."
+                      }
+                      checked={Boolean(field.value)}
+                      onCheckedChange={field.onChange}
+                    />
+                  )}
+                />
+                <Controller
+                  control={serviceForm.control}
+                  name="includes_referral_patients"
+                  render={({ field }) => (
+                    <ToggleCard
+                      icon={<Share2 className="size-4" />}
+                      label="Includes referral patients"
+                      hint="Off: patients referred from another branch are not charged, because their results come with them."
+                      checked={Boolean(field.value)}
+                      onCheckedChange={field.onChange}
+                    />
+                  )}
+                />
+              </div>
+            </div>
+
+            <CustomFormField
+              control={serviceForm.control}
+              name="internal_notes"
+              fieldType={formFieldTypes.TEXTAREA}
+              label="Internal notes (staff only)"
+              placeholder="Manager reminders — not shown to patients"
+            />
+
+            <DialogFooter className="sticky -bottom-6 z-10 -mx-6 -mb-6 mt-1 gap-2 border-t border-border/60 bg-background/95 px-6 py-4 backdrop-blur-sm sm:justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 rounded-xl"
+                disabled={savingService}
+                onClick={resetServiceForm}
+              >
+                <X className="size-4" />
+                Cancel
+              </Button>
+              <SubmitButton
+                disabled={savingService}
+                className={cn("h-11 rounded-xl", ctaButtonClass)}
+                loading={savingService}
+                loadingLabel="Saving…"
+              >
+                <Check className="size-4" />
+                Save changes
+              </SubmitButton>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={editingDeptId != null}
+        onOpenChange={(open) => {
+          if (!open && savingDeptId == null) cancelEditDepartment();
+        }}
+      >
+        <DialogContent className="gap-5 p-6 sm:max-w-md">
+          <DialogHeader className="gap-3 text-left">
+            <div className="flex items-start gap-3">
+              <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-(--role) to-(--role-2) text-white shadow-md shadow-(--role)/25">
+                <Building2 className="size-5" />
+              </span>
+              <div className="min-w-0">
+                <DialogTitle className="font-heading text-lg">Rename department</DialogTitle>
+                <DialogDescription className="mt-1 leading-6">
+                  Every billable service in this department is updated to the new name automatically.
+                </DialogDescription>
+              </div>
+            </div>
+          </DialogHeader>
+          <form
+            className="grid gap-5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const dept = departments.find((d) => d.id === editingDeptId);
+              if (dept) void saveDepartment(dept);
+            }}
+          >
+            <div className="grid gap-2">
+              <label htmlFor="dept-rename" className="text-sm font-medium">
+                Department name
+              </label>
+              <Input
+                id="dept-rename"
+                value={editDeptName}
+                onChange={(e) => setEditDeptName(e.target.value)}
+                className="h-11 rounded-xl"
+                autoFocus
+              />
+            </div>
+            <DialogFooter className="gap-2 sm:justify-end">
+              <Button type="button" variant="outline" className="h-11 rounded-xl" disabled={savingDeptId != null} onClick={cancelEditDepartment}>
+                <X className="size-4" />
+                Cancel
+              </Button>
+              <SubmitButton
+                className={cn("h-11 rounded-xl", ctaButtonClass)}
+                loading={savingDeptId != null}
+                loadingLabel="Saving…"
+              >
+                <Check className="size-4" />
+                Save name
+              </SubmitButton>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <LabParameterEditor
         service={paramService}

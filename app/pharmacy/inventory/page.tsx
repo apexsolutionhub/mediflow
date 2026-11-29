@@ -1,5 +1,6 @@
 "use client";
 
+import { usePageRefresh } from "@/lib/page-refresh";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -29,6 +30,7 @@ export default function PharmacyInventoryPage() {
     );
     setMedicines(rows.filter((m) => m.is_active !== false));
   }, []);
+  usePageRefresh(() => load(true));
 
   useEffect(() => {
     load().catch(() => toast.error("Could not load inventory", { id: "rx-inv" }));

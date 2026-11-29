@@ -1,5 +1,6 @@
 "use client";
 
+import { usePageRefresh } from "@/lib/page-refresh";
 import Link from "next/link";
 import { memo, useEffect, useMemo, useState } from "react";
 import {
@@ -222,8 +223,9 @@ function WorkflowSteps({
 }
 
 export function ManagerOpsModePortal() {
-  const { status, currentMode, loading, refreshing, apiUnavailable, load, submitRequest } =
+  const { status, currentMode, loading, apiUnavailable, load, submitRequest } =
     useOpsModeStatus();
+  usePageRefresh(() => load(true, true));
   const [targetMode, setTargetMode] = useState<ClinicOpsMode>("offline");
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -283,20 +285,6 @@ export function ManagerOpsModePortal() {
 
   return (
     <div className="mx-auto w-full max-w-4xl space-y-6">
-      <div className="mb-2 flex flex-wrap items-center justify-end gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="rounded-xl"
-          disabled={refreshing}
-          onClick={() => void load(true, true)}
-        >
-          <RefreshCw className={cn("mr-2 size-3.5", refreshing && "animate-spin")} />
-          Refresh
-        </Button>
-      </div>
-
       <ModeHeroBadge mode={currentMode} />
 
       {apiUnavailable ? (

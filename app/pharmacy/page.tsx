@@ -1,5 +1,8 @@
 "use client";
 
+import { usePageRefresh } from "@/lib/page-refresh";
+import { printClinic } from "@/lib/print-clinic";
+import { printDispenseReceipt } from "@/lib/print-documents";
 import { useCallback, useEffect, useState } from "react";
 import { Package2, Pill } from "lucide-react";
 import { toast } from "sonner";
@@ -36,6 +39,7 @@ export default function PharmacyQueuePage() {
     setQueue(results<ClinicalOrder>(rx.data));
     setMedicines(meds.filter((m) => m.is_active !== false));
   }, []);
+  usePageRefresh(() => load(true));
 
   useEffect(() => {
     load().catch(() => toast.error("Could not load pharmacy queue", { id: "rx-queue" }));
@@ -48,7 +52,7 @@ export default function PharmacyQueuePage() {
       title="Rx queue"
       subtitle="Dispense only payment-approved prescriptions. Stock updates on confirm."
     >
-      <div className="mb-6 grid gap-3 md:grid-cols-3">
+      <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-3 [&>:last-child:nth-child(odd)]:col-span-2 md:[&>:last-child:nth-child(odd)]:col-span-1">
         <StatTile label="Waiting prescriptions" value={queue.length} tone="navy" />
         <StatTile label="Available medicines" value={medicines.length} tone="green" />
         <StatTile label="Low stock alerts" value={lowStockCount} tone="rose" />
@@ -112,6 +116,17 @@ export default function PharmacyQueuePage() {
                         <span className="text-xs text-muted-foreground">
                           {order.encounter_number}
                         </span>
+                        {order.encounter_priority && order.encounter_priority !== "normal" ? (
+                          <span
+                            className={
+                              order.encounter_priority === "very_high"
+                                ? "rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-semibold text-rose-700"
+                                : "rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800"
+                            }
+                          >
+                            {order.encounter_priority === "very_high" ? "Very high" : "High"} priority
+                          </span>
+                        ) : null}
                       </div>
                       <p className="text-base font-semibold text-primary">
                         {order.patient_name}
@@ -125,6 +140,11 @@ export default function PharmacyQueuePage() {
                     </div>
                     <StatusPill tone={orderTone(order.status)}>{formatStatus(order.status)}</StatusPill>
                   </div>
+                  {order.expiry_warning ? (
+                    <p className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">
+                      Warn the customer: {order.expiry_warning}
+                    </p>
+                  ) : null}
                   <div className="mt-4 space-y-3 rounded-2xl border border-(--role)/20 bg-linear-to-br from-(--role)/6 to-white p-3.5">
                     {linked ? (
                       <>
@@ -176,9 +196,14 @@ export default function PharmacyQueuePage() {
                             medicine: order.medicine,
                             quantity: qty,
                           });
-                          toast.success(
-                            `Dispensed ${unitWord} of ${medName || "medicine"} — stock updated`,
-                          );
+                          toast.success(`Dispensed ${unitWord} of ${medName || "medicine"} — stock updated`, {
+                            action: {
+                              label: "Print receipt",
+                              onClick: () =>
+                                printDispenseReceipt(order, { medicine: medName || "Medicine", quantity: unitWord }, printClinic()),
+                            },
+                            duration: 12000,
+                          });
                           await load(true);
                         } catch (error: unknown) {
                           toast.error(

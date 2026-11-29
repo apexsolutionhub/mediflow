@@ -8,6 +8,9 @@ import {
   HeartPulse,
   LayoutDashboard,
   Package,
+  Percent,
+  ScrollText,
+  Stethoscope,
   Pill,
   RefreshCw,
   ScanLine,
@@ -34,7 +37,10 @@ export const MANAGER_NAV: ClinicNavItem[] = [
   { href: "/manager", label: "Overview", icon: LayoutDashboard, exact: true },
   { href: "/manager/reports", label: "Reports", icon: FileBarChart },
   { href: "/manager/staff", label: "Staff", icon: Users },
+  { href: "/manager/audit", label: "Audit log", icon: ScrollText },
   { href: "/manager/billables", label: "Billables", icon: Tags },
+  { href: "/manager/payment-rules", label: "Payment rules", icon: Percent },
+  { href: "/manager/billing", label: "Approvals & refunds", icon: Wallet },
   { href: "/manager/inventory", label: "Inventory", icon: Package },
   { href: "/manager/suppliers", label: "Suppliers", icon: Truck },
   { href: "/manager/referrals", label: "Referrals", icon: Share2 },
@@ -51,6 +57,7 @@ export const RECEPTION_NAV: ClinicNavItem[] = [
     icon: UserPlus,
     children: [
       { href: "/reception/register/new", label: "New patient", icon: UserPlus },
+      { href: "/reception/register/appointment", label: "Appointment", icon: CalendarDays },
       { href: "/reception/register/returning", label: "Returning", icon: Users },
     ],
   },
@@ -71,6 +78,7 @@ export const DOCTOR_NAV: ClinicNavItem[] = [
       { href: "/doctor/orders/pharmacy", label: "Pharmacy prescription", icon: Pill },
     ],
   },
+  { href: "/doctor/status-treatment", label: "Status Treatment", icon: Stethoscope },
   { href: "/doctor/results", label: "Results", icon: ClipboardList },
   { href: "/doctor/follow-up", label: "Follow-up", icon: CalendarDays },
   { href: "/doctor/referrals", label: "Referrals", icon: Users },
@@ -79,6 +87,7 @@ export const DOCTOR_NAV: ClinicNavItem[] = [
 export const NURSE_NAV: ClinicNavItem[] = [
   { href: "/nurse", label: "Open encounters", icon: HeartPulse, exact: true },
   { href: "/nurse/notes", label: "Notes & vitals", icon: FileText },
+  { href: "/nurse/assignments", label: "Doctor's requests", icon: Stethoscope },
   { href: "/nurse/timeline", label: "Timeline", icon: ClipboardList },
 ];
 

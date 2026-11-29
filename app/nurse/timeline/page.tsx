@@ -13,7 +13,7 @@ import {
 } from "@/components/ui-chrome";
 import { Combobox } from "@/components/ui/combobox";
 import { api, results } from "@/lib/api";
-import { type Encounter } from "@/lib/clinic";
+import { type Encounter, type VitalReading } from "@/lib/clinic";
 import { cn } from "@/lib/utils";
 
 type TimelineEntry = {
@@ -21,6 +21,9 @@ type TimelineEntry = {
   note_type: string;
   content: string;
   vitals?: Record<string, unknown>;
+  vitals_display?: VitalReading[];
+  stage_label?: string;
+  assessment_label?: string;
   created_at?: string;
   encounterId: number;
   encounterNumber: string;
@@ -64,6 +67,9 @@ export default function NurseTimelinePage() {
           note_type: note.note_type,
           content: note.content,
           vitals: note.vitals,
+          vitals_display: note.vitals_display,
+          stage_label: note.stage_label,
+          assessment_label: note.assessment_label,
           created_at: note.created_at,
           encounterId: encounter.id,
           encounterNumber: encounter.number,
@@ -116,7 +122,7 @@ export default function NurseTimelinePage() {
       title="Timeline"
       subtitle="Your nursing history across visits — filter by patient when you need a single encounter."
     >
-      <div className="mb-6 grid gap-3 sm:grid-cols-3">
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 [&>:last-child:nth-child(odd)]:col-span-2 sm:[&>:last-child:nth-child(odd)]:col-span-1">
         <StatTile label="Entries shown" value={filteredEntries.length} tone="navy" />
         <StatTile label="With vitals" value={withVitals} tone="green" />
         <StatTile label="Filter" value={selectedLabel} tone="orange" />
@@ -198,7 +204,9 @@ export default function NurseTimelinePage() {
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <ClipboardList className="size-4 shrink-0 text-primary/70" />
-                      <StatusPill tone="navy">{n.note_type}</StatusPill>
+                      <StatusPill tone="navy">
+                        {n.stage_label ? `${n.stage_label} · ${n.assessment_label ?? ""}` : n.note_type}
+                      </StatusPill>
                       {filter === ALL_FILTER ? (
                         <span className="truncate text-xs font-medium text-primary">
                           {n.patientName}
@@ -212,12 +220,15 @@ export default function NurseTimelinePage() {
                     <p className="mt-2 text-sm leading-6">{n.content}</p>
                     {n.vitals && Object.keys(n.vitals).length > 0 ? (
                       <div className="mt-3 flex flex-wrap gap-2">
-                        {Object.entries(n.vitals).map(([k, v]) => (
+                        {(n.vitals_display ??
+                          Object.entries(n.vitals).map(([k, v]) => ({ key: k, label: k, unit: "", value: String(v) }))
+                        ).map((r) => (
                           <span
-                            key={k}
+                            key={r.key}
                             className="rounded-full bg-primary/8 px-2.5 py-0.5 text-xs font-medium text-primary ring-1 ring-primary/10"
                           >
-                            {k} {String(v)}
+                            {r.label} {r.value}
+                            {r.unit ? ` ${r.unit}` : ""}
                           </span>
                         ))}
                       </div>

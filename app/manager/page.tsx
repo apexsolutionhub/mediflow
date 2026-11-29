@@ -1,10 +1,13 @@
 "use client";
 
+import { usePageRefresh } from "@/lib/page-refresh";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   Beaker,
   ClipboardList,
+  HandCoins,
   Pill,
   ScanLine,
   Stethoscope,
@@ -15,6 +18,7 @@ import {
 import { toast } from "sonner";
 
 import { ClinicShell } from "@/components/clinic-shell";
+import { PatientHistoryTable } from "@/components/manager/PatientHistoryTable";
 import { ManagerOpsModeOverviewTeaser } from "@/components/manager/ManagerOpsModePortal";
 import { SyncReminderBanner } from "@/components/manager/SyncReminderBanner";
 import { SectionCard, StatTile, StatusPill } from "@/components/ui-chrome";
@@ -36,6 +40,7 @@ export default function ManagerOverviewPage() {
     const { data } = await api.get("/clinic/dashboard/");
     setStats(data);
   }, []);
+  usePageRefresh(() => load());
 
   useEffect(() => {
     load().catch(() => toast.error("Could not load dashboard"));
@@ -70,6 +75,7 @@ export default function ManagerOverviewPage() {
   );
 
   const alerts = [
+    { label: "Forgiven amounts to approve", value: stats.pending_forgiven, tone: "orange" as const, icon: HandCoins, href: "/manager/billing" },
     { label: "Pending payments", value: stats.pending_payments, tone: "orange" as const, icon: Wallet },
     { label: "Low stock items", value: stats.low_stock, tone: "rose" as const, icon: AlertTriangle },
     { label: "Open tickets", value: stats.open_tickets, tone: "orange" as const, icon: Wrench },
@@ -87,17 +93,22 @@ export default function ManagerOverviewPage() {
         <StatTile label="Open encounters" value={stats.open_encounters ?? "—"} tone="navy" />
         <StatTile label="Pending payments" value={stats.pending_payments ?? "—"} tone="orange" />
         <StatTile
-          label="Today revenue"
-          value={stats.today_revenue != null ? `${money(stats.today_revenue)} ETB` : "—"}
+          label={Number(stats.today_refunds || 0) > 0 ? "Today net revenue" : "Today revenue"}
+          value={
+            stats.today_revenue != null
+              ? `${money(Number(stats.today_revenue) - Number(stats.today_refunds || 0))} ETB`
+              : "—"
+          }
           tone="green"
         />
       </div>
 
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-6">
         <StatTile label="Lab queue" value={stats.lab_queue ?? "—"} tone="navy" />
         <StatTile label="Radiology queue" value={stats.radiology_queue ?? "—"} tone="navy" />
         <StatTile label="Rx queue" value={stats.rx_queue ?? "—"} tone="orange" />
         <StatTile label="Low stock" value={stats.low_stock ?? "—"} tone="rose" />
+        <StatTile label="Forgiven to approve" value={stats.pending_forgiven ?? "—"} tone="orange" />
         <StatTile label="Open tickets" value={stats.open_tickets ?? "—"} tone="orange" />
       </div>
 
@@ -207,16 +218,23 @@ export default function ManagerOverviewPage() {
             {alerts.length > 0 ? (
               alerts.map((alert) => {
                 const Icon = alert.icon;
-                return (
-                  <div
-                    key={alert.label}
-                    className="flex items-center gap-3 rounded-2xl border border-cta/20 bg-amber-50/60 px-4 py-3"
-                  >
+                const body = (
+                  <>
                     <Icon className="size-4 shrink-0 text-amber-800" />
                     <div>
                       <p className="text-sm font-semibold text-primary">{alert.label}</p>
                       <p className="text-xs text-muted-foreground">{alert.value} waiting</p>
                     </div>
+                  </>
+                );
+                const cls = "flex items-center gap-3 rounded-2xl border border-cta/20 bg-amber-50/60 px-4 py-3";
+                return "href" in alert && alert.href ? (
+                  <Link key={alert.label} href={alert.href} className={`${cls} transition hover:border-cta/45 hover:bg-amber-50`}>
+                    {body}
+                  </Link>
+                ) : (
+                  <div key={alert.label} className={cls}>
+                    {body}
                   </div>
                 );
               })
@@ -232,8 +250,8 @@ export default function ManagerOverviewPage() {
               </p>
               <p className="mt-2 flex items-start gap-2">
                 <Stethoscope className="mt-0.5 size-4 shrink-0 text-primary/70" />
-                Use Staff, Billables, Inventory, and Requests in the sidebar. Clinical desks use
-                separate role logins.
+                Staff, Billables, Payment rules, Approvals &amp; refunds, Inventory, Referrals and the Audit log are
+                in the sidebar. Clinical desks use separate role logins.
               </p>
             </div>
           </div>
@@ -243,6 +261,8 @@ export default function ManagerOverviewPage() {
       <div className="mt-6">
         <ManagerOpsModeOverviewTeaser />
       </div>
+
+      <PatientHistoryTable />
     </ClinicShell>
   );
 }

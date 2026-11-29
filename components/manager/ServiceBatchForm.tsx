@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Plus, Tags } from "lucide-react";
+import { Plus, Power, Share2, Tags, UserPlus, Wallet } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Combobox } from "@/components/ui/combobox";
 import { SubmitButton } from "@/components/ui/submit-button";
-import { Switch } from "@/components/ui/switch";
+import { ToggleCard } from "@/components/manager/ToggleCard";
 import { ctaButtonClass } from "@/components/ui-chrome";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
@@ -38,6 +38,7 @@ export type ServiceBatchLine = {
   is_active: boolean;
   auto_add_on_registration: boolean;
   requires_payment_before_work: boolean;
+  includes_referral_patients: boolean;
   internal_notes: string;
 };
 
@@ -54,6 +55,7 @@ function emptyServiceLine(department: string): ServiceBatchLine {
     is_active: true,
     auto_add_on_registration: false,
     requires_payment_before_work: true,
+    includes_referral_patients: false,
     internal_notes: "",
   };
 }
@@ -145,6 +147,7 @@ export function ServiceBatchForm({
           is_active: line.is_active,
           auto_add_on_registration: line.auto_add_on_registration,
           requires_payment_before_work: line.requires_payment_before_work,
+          includes_referral_patients: line.includes_referral_patients,
           internal_notes: line.internal_notes.trim(),
         };
         try {
@@ -275,32 +278,35 @@ export function ServiceBatchForm({
               </BatchField>
             </div>
 
-            <div className="grid gap-3 rounded-xl border border-primary/10 bg-slate-50/60 p-3 sm:grid-cols-3">
-              <label className="flex items-center justify-between gap-2 text-sm">
-                <span>Active</span>
-                <Switch
-                  checked={line.is_active}
-                  onCheckedChange={(v) => patchLine(line.key, { is_active: v })}
-                />
-              </label>
-              <label className="flex items-center justify-between gap-2 text-sm">
-                <span>Pay before work</span>
-                <Switch
-                  checked={line.requires_payment_before_work}
-                  onCheckedChange={(v) =>
-                    patchLine(line.key, { requires_payment_before_work: v })
-                  }
-                />
-              </label>
-              <label className="flex items-center justify-between gap-2 text-sm sm:col-span-1">
-                <span title={autoAddHint}>Auto-add on registration</span>
-                <Switch
-                  checked={line.auto_add_on_registration}
-                  onCheckedChange={(v) =>
-                    patchLine(line.key, { auto_add_on_registration: v })
-                  }
-                />
-              </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <ToggleCard
+                icon={<Power className="size-4" />}
+                label="Active"
+                hint="Shown in the catalog and orders."
+                checked={line.is_active}
+                onCheckedChange={(v) => patchLine(line.key, { is_active: v })}
+              />
+              <ToggleCard
+                icon={<Wallet className="size-4" />}
+                label="Pay before work"
+                hint="Work starts after payment is approved."
+                checked={line.requires_payment_before_work}
+                onCheckedChange={(v) => patchLine(line.key, { requires_payment_before_work: v })}
+              />
+              <ToggleCard
+                icon={<UserPlus className="size-4" />}
+                label="Auto-add on registration"
+                hint={autoAddHint || "Added when a visit opens."}
+                checked={line.auto_add_on_registration}
+                onCheckedChange={(v) => patchLine(line.key, { auto_add_on_registration: v })}
+              />
+              <ToggleCard
+                icon={<Share2 className="size-4" />}
+                label="Includes referral patients"
+                hint="Off: patients referred from another branch are not charged."
+                checked={line.includes_referral_patients}
+                onCheckedChange={(v) => patchLine(line.key, { includes_referral_patients: v })}
+              />
             </div>
           </BatchLineCard>
         ))}

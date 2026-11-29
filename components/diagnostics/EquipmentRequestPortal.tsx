@@ -1,5 +1,6 @@
 "use client";
 
+import { usePageRefresh } from "@/lib/page-refresh";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Beaker, ScanLine, Send, Wrench } from "lucide-react";
@@ -17,8 +18,10 @@ import {
   StatTile,
   StatusPill,
 } from "@/components/ui-chrome";
+import { useDuplicateConfirm } from "@/components/duplicate-confirm";
 import { api, results } from "@/lib/api";
 import { type EquipmentTicket } from "@/lib/clinic";
+import { DuplicateDeclined, sendWithDuplicateCheck } from "@/lib/duplicate";
 
 type UnitKind = "lab" | "radiology";
 
@@ -34,6 +37,10 @@ export function EquipmentRequestPortal({ kind }: { kind: UnitKind }) {
   const meta = META[kind];
   const [tickets, setTickets] = useState<EquipmentTicket[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmDuplicate, duplicateDialog] = useDuplicateConfirm({
+    title: "You already sent this request",
+    confirmLabel: "Send again",
+  });
   const ticketForm = useForm({
     defaultValues: { title: "", details: "" },
   });
@@ -42,6 +49,7 @@ export function EquipmentRequestPortal({ kind }: { kind: UnitKind }) {
     const ticketRes = await api.get("/clinic/tickets/", { params: { page_size: 50 } });
     setTickets(results<EquipmentTicket>(ticketRes.data));
   }, []);
+  usePageRefresh(() => load());
 
   useEffect(() => {
     load().catch(() =>
@@ -59,7 +67,7 @@ export function EquipmentRequestPortal({ kind }: { kind: UnitKind }) {
       title="Equipment"
       subtitle="Request repair or purchase — routed to the manager."
     >
-      <div className="mb-6 grid gap-3 sm:grid-cols-3">
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 [&>:last-child:nth-child(odd)]:col-span-2 sm:[&>:last-child:nth-child(odd)]:col-span-1">
         <StatTile label="My requests" value={tickets.length} tone="navy" />
         <StatTile label="Open" value={openCount} tone="orange" />
         <StatTile label="Resolved" value={tickets.length - openCount} tone="green" />
@@ -76,10 +84,15 @@ export function EquipmentRequestPortal({ kind }: { kind: UnitKind }) {
             onSubmit={ticketForm.handleSubmit(async (values) => {
               setSubmitting(true);
               try {
-                await api.post("/clinic/tickets/", values);
+                await sendWithDuplicateCheck(
+                  (extra) => api.post("/clinic/tickets/", { ...values, ...extra }),
+                  confirmDuplicate,
+                );
                 toast.success("Request sent to manager");
                 ticketForm.reset();
                 await load();
+              } catch (error) {
+                if (!(error instanceof DuplicateDeclined)) throw error;
               } finally {
                 setSubmitting(false);
               }
@@ -145,6 +158,7 @@ export function EquipmentRequestPortal({ kind }: { kind: UnitKind }) {
           )}
         </SectionCard>
       </div>
+      {duplicateDialog}
     </ClinicShell>
   );
 }

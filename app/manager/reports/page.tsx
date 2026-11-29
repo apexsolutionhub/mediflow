@@ -23,6 +23,8 @@ import {
   StackedBars,
   TrendChart,
 } from "@/components/charts/chart-kit";
+import { PatientHistoryTable } from "@/components/manager/PatientHistoryTable";
+import { BillingReportSection } from "@/components/manager/BillingReportSection";
 import { ReportDatePicker } from "@/components/manager/ReportDatePicker";
 import { SectionCard, StatTile } from "@/components/ui-chrome";
 import { Combobox } from "@/components/ui/combobox";
@@ -227,6 +229,83 @@ export default function ManagerReportsPage() {
               tone="orange"
             />
           </div>
+
+          {report.appointments ? (
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+              {report.appointments.by_status.map((row) => (
+                <StatTile
+                  key={row.status}
+                  label={`Appointments ${row.label.toLowerCase()}`}
+                  value={row.count}
+                  tone={
+                    row.status === "done"
+                      ? "green"
+                      : row.status === "no_show"
+                        ? "rose"
+                        : row.status === "cancelled"
+                          ? "navy"
+                          : "orange"
+                  }
+                />
+              ))}
+            </div>
+          ) : null}
+
+          {report.referral_patients && (report.referral_patients.length > 0 || (report.referred_out ?? 0) > 0) ? (
+            <SectionCard
+              kicker="Referrals"
+              title="Referral patients"
+              description={`Patients other branches referred here, with where they came from. ${report.referred_out ?? 0} referral(s) were sent out from this branch in this period.`}
+            >
+              {report.referral_patients.length === 0 ? (
+                <p className="py-4 text-center text-sm text-muted-foreground">No referral patients arrived in this period.</p>
+              ) : (
+                <div className="max-h-72 overflow-auto rounded-xl border border-primary/10">
+                  <table className="w-full min-w-[40rem] text-left text-sm">
+                    <thead className="sticky top-0 bg-slate-50 text-xs tracking-wide text-muted-foreground uppercase">
+                      <tr>
+                        {["When", "Patient", "Referred from", "Referred to", "Department", "Diagnosis", "Priority", "Approved by"].map((h) => (
+                          <th key={h} className="px-3 py-2 font-medium">{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {report.referral_patients.map((r) => (
+                        <tr key={r.visit} className="border-t border-primary/5">
+                          <td className="px-3 py-2">{r.when}</td>
+                          <td className="px-3 py-2 font-medium">{r.patient} <span className="rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700">referral</span></td>
+                          <td className="px-3 py-2">{r.referred_from}</td>
+                          <td className="px-3 py-2">{r.referred_to}</td>
+                          <td className="px-3 py-2">{r.department}</td>
+                          <td className="px-3 py-2">{r.diagnosis || "—"}</td>
+                          <td className="px-3 py-2">{r.priority.replace("_", " ")}</td>
+                          <td className="px-3 py-2">{r.approved_by || "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </SectionCard>
+          ) : null}
+
+          {report.priority_breakdown || report.treatment ? (
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
+              {(report.priority_breakdown ?? []).map((row) => (
+                <StatTile
+                  key={row.priority}
+                  label={`${row.label} priority visits`}
+                  value={row.count}
+                  tone={row.priority === "very_high" ? "rose" : row.priority === "high" ? "orange" : "green"}
+                />
+              ))}
+              <StatTile label="Treatment requests" value={report.treatment?.assigned ?? 0} tone="navy" />
+              <StatTile label="With nurse results" value={report.treatment?.with_results ?? 0} tone="green" />
+              <StatTile label="Expiry warnings" value={report.expiry_warnings ?? 0} tone="orange" />
+            </div>
+          ) : null}
+
+          {report.billing ? <BillingReportSection billing={report.billing} /> : null}
 
           <div className="grid gap-6 lg:grid-cols-2">
             <SectionCard
@@ -443,6 +522,8 @@ export default function ManagerReportsPage() {
           {loading ? "Loading report…" : "No report data yet."}
         </div>
       )}
+
+      <PatientHistoryTable />
     </ClinicShell>
   );
 }

@@ -20,6 +20,7 @@ import { ChangeOwnPasswordButton } from "@/components/account/ChangeOwnPasswordB
 import { ClinicFeedbackCenter } from "@/components/feedback/ClinicFeedbackCenter";
 import { ManagerOrgChatCenter } from "@/components/manager/ManagerOrgChatCenter";
 import { ClinicNotificationCenter } from "@/components/notifications/ClinicNotificationCenter";
+import { PageRefreshButton } from "@/components/page-refresh-button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -576,6 +577,7 @@ export function ClinicShellProvider({ children }: { children: React.ReactNode })
                     <ManagerOrgChatCenter />
                   </>
                 ) : null}
+                <PageRefreshButton />
                 <ClinicNotificationCenter role={role} />
                 <ChangeOwnPasswordButton />
               </div>

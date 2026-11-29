@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import {
   Activity,
+  ClipboardCheck,
   ClipboardList,
   FileText,
   HeartPulse,
@@ -12,6 +13,7 @@ import {
   Pencil,
   Save,
   Stethoscope,
+  TriangleAlert,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -38,6 +40,7 @@ type ChartValues = {
   diagnosis: string;
   clinical_notes: string;
   treatment_plan: string;
+  allergies: string;
 };
 
 type ChartLike = {
@@ -166,6 +169,7 @@ export default function DoctorChartPage() {
       diagnosis: "",
       clinical_notes: "",
       treatment_plan: "",
+      allergies: "",
     },
   });
 
@@ -189,6 +193,8 @@ export default function DoctorChartPage() {
       diagnosis: current.chart?.diagnosis || "",
       clinical_notes: current.chart?.clinical_notes || "",
       treatment_plan: current.chart?.treatment_plan || "",
+      // Allergies live on the patient, so a returning patient's earlier entry is already filled in.
+      allergies: current.chart?.allergies ?? current.patient?.allergies ?? "",
     });
     setEditing(false);
   }, [current, chartForm]);
@@ -282,6 +288,13 @@ export default function DoctorChartPage() {
                     fieldType={formFieldTypes.TEXTAREA}
                     label="Examination"
                   />
+                  <CustomFormField
+                    control={chartForm.control}
+                    name="allergies"
+                    fieldType={formFieldTypes.TEXTAREA}
+                    label="Allergies (optional)"
+                    placeholder="e.g. Penicillin: rash. Leave empty if none are known."
+                  />
                 </FormSection>
 
                 <FormSection
@@ -349,11 +362,40 @@ export default function DoctorChartPage() {
               </form>
             ) : hasChart ? (
               <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200/70 bg-linear-to-r from-emerald-50/80 via-white to-white px-4 py-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-md shadow-emerald-600/25">
+                      <ClipboardCheck className="size-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="font-heading text-sm font-semibold text-primary">Assessment saved</p>
+                      <p className="text-xs text-muted-foreground">
+                        {canEdit ? "You can still change it until the visit is closed." : "Read only right now."}
+                      </p>
+                    </div>
+                  </div>
+                  {canEdit ? (
+                    <Button
+                      type="button"
+                      className={cn("h-10 rounded-xl px-4 shadow-md", ctaButtonClass)}
+                      onClick={() => setEditing(true)}
+                    >
+                      <Pencil className="size-4" />
+                      Edit chart
+                    </Button>
+                  ) : null}
+                </div>
                 <FieldBlock
                   label="Diagnosis"
                   value={current.chart?.diagnosis}
                   emphasize
                   icon={Stethoscope}
+                />
+                <FieldBlock
+                  label="Allergies"
+                  value={current.chart?.allergies}
+                  emphasize
+                  icon={TriangleAlert}
                 />
                 <FieldBlock
                   label="Chief complaint"
@@ -375,28 +417,16 @@ export default function DoctorChartPage() {
                   value={current.chart?.treatment_plan}
                   icon={FileText}
                 />
-
-                {canEdit ? (
-                  <div className="pt-1">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="h-11 rounded-xl border-primary/15 bg-white shadow-sm"
-                      onClick={() => setEditing(true)}
-                    >
-                      <Pencil className="size-4" />
-                      Edit chart
-                    </Button>
-                  </div>
-                ) : null}
               </div>
             ) : (
               <EmptyState
-                title="No assessment yet"
+                title={canEdit || !lockReason ? "No assessment yet" : "Waiting for results"}
                 hint={
                   canEdit
                     ? "Document the first clinical diagnosis for this visit."
-                    : "This visit cannot accept a new chart."
+                    : lockReason
+                      ? "You can write the assessment again as soon as the lab, radiology or pharmacy results come back."
+                      : "This visit cannot accept a new chart."
                 }
                 icon={<FileText className="size-5" />}
               />
@@ -418,11 +448,10 @@ export default function DoctorChartPage() {
               <div className="space-y-3">
                 {current.nurse_notes.map((n) => {
                   const vitals =
-                    n.vitals && typeof n.vitals === "object"
-                      ? Object.entries(n.vitals).filter(
-                          ([, v]) => v != null && String(v).trim() !== "",
-                        )
-                      : [];
+                    n.vitals_display ??
+                    Object.entries(n.vitals ?? {})
+                      .filter(([, v]) => v != null && String(v).trim() !== "")
+                      .map(([key, value]) => ({ key, label: key.replaceAll("_", " "), unit: "", value: String(value) }));
                   return (
                     <QueueItem key={n.id}>
                       <div className="flex items-start justify-between gap-3">
@@ -431,7 +460,9 @@ export default function DoctorChartPage() {
                             <HeartPulse className="size-4" />
                           </span>
                           <div className="min-w-0">
-                            <StatusPill tone="navy">{n.note_type}</StatusPill>
+                            <StatusPill tone="navy">
+                              {n.stage_label ? `${n.stage_label} · ${n.assessment_label ?? ""}` : n.note_type}
+                            </StatusPill>
                             {n.created_at ? (
                               <p className="mt-1 text-[11px] text-muted-foreground">
                                 {new Date(n.created_at).toLocaleString()}
@@ -445,16 +476,17 @@ export default function DoctorChartPage() {
                       </p>
                       {vitals.length ? (
                         <div className="mt-3 grid grid-cols-2 gap-2">
-                          {vitals.map(([key, value]) => (
+                          {vitals.map((reading) => (
                             <div
-                              key={key}
+                              key={reading.key}
                               className="rounded-xl border border-primary/10 bg-slate-50/80 px-2.5 py-2"
                             >
                               <p className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
-                                {key.replaceAll("_", " ")}
+                                {reading.label}
                               </p>
                               <p className="mt-0.5 text-sm font-semibold text-primary">
-                                {String(value)}
+                                {reading.value}
+                                {reading.unit ? <span className="ml-1 text-xs font-normal text-muted-foreground">{reading.unit}</span> : null}
                               </p>
                             </div>
                           ))}
