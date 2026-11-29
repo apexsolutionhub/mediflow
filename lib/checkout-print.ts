@@ -8,6 +8,7 @@ import {
   infoGrid,
   linesTable,
   listItems,
+  cutLine,
   money,
   nl,
   openPrintWindow,
@@ -82,7 +83,7 @@ function resultSummary(o: ClinicalOrder) {
   return o.result_text ? nl(o.result_text) : "";
 }
 
-function patientBlock(data: CheckoutPrintPayload, extra: [string, string | undefined | null][] = []) {
+function patientBlock(data: CheckoutPrintPayload, extra: [string, string | undefined | null][] = [], withPriority = true) {
   const p = data.patient;
   const rows: [string, string | undefined | null][] = [
     ["Patient", p?.full_name],
@@ -93,7 +94,7 @@ function patientBlock(data: CheckoutPrintPayload, extra: [string, string | undef
     ["Address", p?.address],
     ["Visit number", data.number],
     ["Visit type", data.arrival_type ? `${data.arrival_type[0].toUpperCase()}${data.arrival_type.slice(1)}` : ""],
-    ["Priority", PRIORITY[data.priority ?? "normal"]],
+    ...(withPriority ? ([["Priority", PRIORITY[data.priority ?? "normal"]]] as [string, string][]) : []),
     ...extra,
   ];
   return infoGrid(rows.filter(([, v]) => v != null && v !== ""), 3);
@@ -129,11 +130,14 @@ function buildHealthReportBody(data: CheckoutPrintPayload) {
 
   const chartRows: [string, ReturnType<typeof raw>][] = [];
   if (chart?.chief_complaint) chartRows.push(["Chief complaint", raw(nl(chart.chief_complaint))]);
-  if (chart?.diagnosis) chartRows.push(["Diagnosis", raw(`<strong>${nl(chart.diagnosis)}</strong>`)]);
   if (chart?.examination) chartRows.push(["Examination", raw(nl(chart.examination))]);
   if (chart?.clinical_notes) chartRows.push(["Clinical notes", raw(nl(chart.clinical_notes))]);
   if (chart?.treatment_plan) chartRows.push(["Treatment plan", raw(nl(chart.treatment_plan))]);
-  const chartHtml = chartRows.length ? infoGrid(chartRows, 2) : emptyLine("No clinical chart recorded for this visit.");
+  const diagnosisHtml = chart?.diagnosis
+    ? `<div class="dx"><p class="label">Diagnosis</p><p class="dx-text">${nl(chart.diagnosis)}</p></div>`
+    : "";
+  const chartHtml =
+    diagnosisHtml + (chartRows.length ? infoGrid(chartRows, 2) : diagnosisHtml ? "" : emptyLine("No clinical chart recorded for this visit."));
 
   const nurseHtml = nurseNotes.length
     ? listItems(
@@ -243,7 +247,7 @@ function buildHealthReportBody(data: CheckoutPrintPayload) {
     : "";
 
   return [
-    section("Patient & visit", patientHtml),
+    section("Patient & visit", patientHtml, "band"),
     pair(section("Clinical assessment", chartHtml), section("Nursing notes & vitals", nurseHtml)),
     pair(section("Laboratory", diagHtml(lab, "No laboratory orders.")), section("Radiology", diagHtml(radiology, "No radiology orders."))),
     section("Clinic pharmacy medicines", clinicRxHtml),
@@ -267,24 +271,31 @@ function buildExternalRxBody(data: CheckoutPrintPayload) {
         medicine_name: o.details?.split(" · ")[0] || "Medicine",
       }));
 
-  const head =
-    patientBlock(data) +
-    `<p class="note">Take this prescription to an outside pharmacy. These medicines are not dispensed from the clinic pharmacy.</p>`;
+  const title = `<div class="rx-title"><span class="rx-glyph">&#8478;</span><div><h3>Prescription for an outside pharmacy</h3><p>${external.length} medicine${
+    external.length === 1 ? "" : "s"
+  } · not dispensed from the clinic pharmacy</p></div></div>`;
 
-  const lines = external
+  const patient =
+    patientBlock(data, [], false) +
+    (data.patient?.allergies ? `<p class="note"><strong>Allergies:</strong> ${escapeHtml(data.patient.allergies)}</p>` : "");
+
+  const lines = `<div class="rx-list">${external
     .map(
-      (rx, index) => `<div class="rx-card">
-        <p class="rx-name">${index + 1}. ${escapeHtml(rx.medicine_name || "Medicine")}</p>
-        <p class="rx-meta">${nl(rx.details || "")}</p>
+      (rx) => `<div class="rx-card">
+        <p class="rx-name">${escapeHtml(rx.medicine_name || "Medicine")}</p>
+        <p class="rx-meta">${nl((rx.details || "").split(" · ").slice(1).join("\n") || rx.details || "")}</p>
       </div>`,
     )
-    .join("");
+    .join("")}</div>`;
 
-  return (
-    section("Patient", head) +
-    section("Outside pharmacy medicines", lines) +
-    signatureLine("Prescribing doctor", "Pharmacist")
-  );
+  const foot = `<div class="rx-foot">
+    <p class="rx-valid"><strong>For the pharmacist.</strong> Dispense exactly as written. Ask the patient about the allergies above before dispensing. Issued on ${escapeHtml(
+      formatWhen(data.closed_at || new Date().toISOString()),
+    )}. Valid for 30 days.</p>
+    <div class="rx-stamp">Clinic stamp</div>
+  </div>`;
+
+  return title + section("Patient", patient, "band") + section("Medicines", lines) + foot + signatureLine("Prescribing doctor", "Pharmacist");
 }
 
 /**
@@ -317,7 +328,7 @@ export function printCheckoutDocuments(
     : "";
 
   const title = dual ? "Health report & external prescription" : "Health report";
-  const printed = openPrintWindow(documentHtml(title, healthSheet + rxSheet), dual ? "Health report & external Rx" : "Health report");
+  const printed = openPrintWindow(documentHtml(title, healthSheet + (dual ? cutLine("Cut here · the page below is for the outside pharmacy only") : "") + rxSheet), dual ? "Health report & external Rx" : "Health report");
   return { printed, dual };
 }
 
