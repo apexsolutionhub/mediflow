@@ -279,13 +279,13 @@ function SignupPageContent() {
               </div>
               <div className="rounded-xl border border-cta/20 bg-cta/5 px-3 py-2.5">
                 <p className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
-                  Quarterly
+                  Yearly
                 </p>
                 <p className="font-heading text-lg font-semibold text-primary">
                   {feesLoading ? (
                     <Loader2 className="inline size-5 animate-spin text-muted-foreground" />
                   ) : (
-                    `${(fees?.quarterly_fee_etb ?? 0).toLocaleString()} ETB`
+                    `${(fees?.yearly_fee_etb ?? 0).toLocaleString()} ETB`
                   )}
                 </p>
               </div>

@@ -183,8 +183,8 @@ export default function BillingPage() {
             <StatusPill tone="orange">{status}</StatusPill>
           </div>
           <CardDescription className="text-[15px] leading-relaxed">
-            Setup {String(billing.setup_fee_etb || 0)} ETB · Quarterly{" "}
-            {String(billing.quarterly_fee_etb || 0)} ETB. One clinic plan, all roles.
+            Setup {String(billing.setup_fee_etb || 0)} ETB · Yearly{" "}
+            {String(billing.yearly_fee_etb || 0)} ETB. One clinic plan, all roles.
           </CardDescription>
           {portalLocked ? (
             <p className="rounded-xl border border-amber-200/80 bg-amber-50 px-3 py-2.5 text-sm leading-6 text-amber-950">

@@ -43,7 +43,7 @@ export function buildSubscriptionNotifications(
   const status = billing.period_status;
   const daysLeft = billing.days_until_due;
   const dueLabel = formatDueDate(billing.due_at);
-  const quarterly = money(billing.quarterly_fee_etb || 0);
+  const yearly = money(billing.yearly_fee_etb || 0);
   const setup = money(billing.setup_fee_etb || 0);
 
   if (
@@ -96,11 +96,11 @@ export function buildSubscriptionNotifications(
     const d = daysLeft ?? 0;
     return [
       {
-        id: "quarter-warning",
+        id: "year-warning",
         severity: "warning",
         status,
-        title: "Quarterly subscription ending soon",
-        message: `Your paid quarter ends ${dueLabel || "soon"} (${d} day${d === 1 ? "" : "s"} left). Submit ${quarterly} ETB via ${PAYMENT_CHANNELS} before the due date to avoid staff lockout.`,
+        title: "Yearly subscription ending soon",
+        message: `Your paid year ends ${dueLabel || "soon"} (${d} day${d === 1 ? "" : "s"} left). Submit ${yearly} ETB via ${PAYMENT_CHANNELS} before the due date to avoid staff lockout.`,
       },
     ];
   }
@@ -108,11 +108,11 @@ export function buildSubscriptionNotifications(
   if (status === "grace") {
     return [
       {
-        id: "quarter-grace",
+        id: "year-grace",
         severity: "critical",
         status,
         title: "Subscription grace period — renew now",
-        message: `Quarter ended ${dueLabel || "recently"}. Pay ${quarterly} ETB on the payment portal — staff login is disabled until Apex approves your renewal.`,
+        message: `Subscription year ended ${dueLabel || "recently"}. Pay ${yearly} ETB on the payment portal — staff login is disabled until Apex approves your renewal.`,
       },
     ];
   }
@@ -120,11 +120,11 @@ export function buildSubscriptionNotifications(
   if (status === "expired") {
     return [
       {
-        id: "quarter-expired",
+        id: "year-expired",
         severity: "critical",
         status,
         title: "Subscription expired",
-        message: `Quarterly payment was not received in time. Pay ${quarterly} ETB via ${PAYMENT_CHANNELS} — all staff logins stay disabled until Apex approves.`,
+        message: `Yearly payment was not received in time. Pay ${yearly} ETB via ${PAYMENT_CHANNELS} — all staff logins stay disabled until Apex approves.`,
       },
     ];
   }

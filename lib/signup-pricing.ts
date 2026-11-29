@@ -3,7 +3,7 @@ import { cacheKey, fetchWithCache } from "@/lib/api-cache";
 
 export type SignupPricing = {
   setup_fee_etb: number;
-  quarterly_fee_etb: number;
+  yearly_fee_etb: number;
   source?: string;
   description?: string;
 };
@@ -24,7 +24,7 @@ export async function fetchSignupPricing(): Promise<SignupPricing> {
   );
   return {
     setup_fee_etb: Number(data.setup_fee_etb ?? 0),
-    quarterly_fee_etb: Number(data.quarterly_fee_etb ?? 0),
+    yearly_fee_etb: Number(data.yearly_fee_etb ?? 0),
     source: data.source,
     description: data.description,
   };

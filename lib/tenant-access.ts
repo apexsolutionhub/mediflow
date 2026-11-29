@@ -44,8 +44,8 @@ export type LoginAccessDecision =
         | "account_suspended"
         | "setup_pending"
         | "setup_rejected"
-        | "quarterly_pending"
-        | "quarterly_rejected"
+        | "yearly_pending"
+        | "yearly_rejected"
         | "billing_hold"
         | "not_approved"
         | "trial_expired";
@@ -186,7 +186,7 @@ export function evaluateLoginAccess(payload: LoginPayload): LoginAccessDecision 
     return {
       allowed: false,
       code:
-        subscriptionGate.phase === "rejected" ? "quarterly_rejected" : "quarterly_pending",
+        subscriptionGate.phase === "rejected" ? "yearly_rejected" : "yearly_pending",
       message: subscriptionGate.message,
       username: user.username,
       rejectionReason: subscriptionGate.rejectionReason,
@@ -299,8 +299,8 @@ export function gatePathForLoginDecision(
     return "/";
   }
   if (
-    decision.code === "quarterly_pending" ||
-    decision.code === "quarterly_rejected"
+    decision.code === "yearly_pending" ||
+    decision.code === "yearly_rejected"
   ) {
     return renewalGatePath(decision.username || "");
   }

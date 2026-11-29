@@ -31,8 +31,8 @@ export type SetupPaymentGate =
       rejectionReason?: string;
     };
 
-function quarterlyBillingApplies(billing: BillingSnapshot): boolean {
-  return Number(billing.quarterly_fee_etb || 0) > 0;
+function yearlyBillingApplies(billing: BillingSnapshot): boolean {
+  return Number(billing.yearly_fee_etb || 0) > 0;
 }
 
 function setupFeeApplies(billing: BillingSnapshot): boolean {
@@ -98,7 +98,7 @@ export function isSetupPaymentBlocking(
   return getSetupPaymentGate(billing, pendingSubmission).blocked;
 }
 
-/** Setup approved but latest quarterly payment is awaiting Apex or was rejected. */
+/** Setup approved but latest yearly payment is awaiting Apex or was rejected. */
 export function getSubscriptionPaymentGate(
   billing: BillingSnapshot | null | undefined,
   pendingSubmission?: PendingPaymentSubmission | null,
@@ -111,7 +111,7 @@ export function getSubscriptionPaymentGate(
     return { blocked: false };
   }
 
-  if (!billing?.setup_fee_approved || !quarterlyBillingApplies(billing)) {
+  if (!billing?.setup_fee_approved || !yearlyBillingApplies(billing)) {
     return { blocked: false };
   }
 
@@ -126,12 +126,12 @@ export function getSubscriptionPaymentGate(
     billing.subscription_rejection_reason?.trim() ||
     undefined;
 
-  if (pendingKind === "quarterly" && pendingStatus === "pending") {
+  if (pendingKind === "yearly" && pendingStatus === "pending") {
     return {
       blocked: true,
       phase: "pending",
       message:
-        "Your quarterly renewal is awaiting Apex approval. Sign-in stays disabled until your transfer is verified.",
+        "Your yearly renewal is awaiting Apex approval. Sign-in stays disabled until your transfer is verified.",
       rejectionReason,
     };
   }
@@ -142,7 +142,7 @@ export function getSubscriptionPaymentGate(
       phase: "rejected",
       message:
         rejectionReason ||
-        "Your quarterly payment was rejected. Update your transfer details and resubmit — sign-in stays disabled until Apex approves.",
+        "Your yearly payment was rejected. Update your transfer details and resubmit — sign-in stays disabled until Apex approves.",
       rejectionReason,
     };
   }
@@ -153,7 +153,7 @@ export function getSubscriptionPaymentGate(
       blocked: true,
       phase: "rejected",
       message:
-        "Your quarterly payment was rejected or needs correction. Resubmit payment proof below — sign-in stays disabled until Apex approves.",
+        "Your yearly payment was rejected or needs correction. Resubmit payment proof below — sign-in stays disabled until Apex approves.",
       rejectionReason,
     };
   }
@@ -162,7 +162,7 @@ export function getSubscriptionPaymentGate(
     blocked: true,
     phase: "pending",
     message:
-      "Your quarterly renewal is awaiting Apex approval. Sign-in stays disabled until your transfer is verified.",
+      "Your yearly renewal is awaiting Apex approval. Sign-in stays disabled until your transfer is verified.",
     rejectionReason,
   };
 }

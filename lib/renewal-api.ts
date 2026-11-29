@@ -7,7 +7,7 @@ export type RenewalStatusResponse = {
   detail?: string;
   clinic_name?: string;
   clinic_tin?: string;
-  quarterly_fee_etb?: number;
+  yearly_fee_etb?: number;
   rejection_reason?: string;
   is_illustration?: boolean;
 };
@@ -26,16 +26,16 @@ export async function fetchRenewalStatus(username: string): Promise<RenewalStatu
   }
 }
 
-export type ResubmitQuarterlyPaymentPayload = {
+export type ResubmitYearlyPaymentPayload = {
   username: string;
   payment_channel: string;
   payment_transaction_ref: string;
 };
 
-/** Resubmit quarterly payment proof after Apex rejection (public endpoint). */
-export async function resubmitQuarterlyPayment(payload: ResubmitQuarterlyPaymentPayload) {
+/** Resubmit yearly payment proof after Apex rejection (public endpoint). */
+export async function resubmitYearlyPayment(payload: ResubmitYearlyPaymentPayload) {
   const { data } = await api.post<RenewalStatusResponse>(
-    "/billing/resubmit-quarterly/",
+    "/billing/resubmit-yearly/",
     payload,
     { skipAuth: true },
   );

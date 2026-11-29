@@ -52,7 +52,7 @@ export type BillingSnapshot = {
   logo_url: string;
   branch_name: string;
   setup_fee_etb: number;
-  quarterly_fee_etb: number;
+  yearly_fee_etb: number;
   setup_fee_approved: boolean;
   subscription_payment_approved?: boolean;
   period_status: string;
@@ -64,7 +64,7 @@ export type BillingSnapshot = {
   due_at?: string | null;
   days_until_due?: number | null;
   billing_hold?: boolean;
-  paid_quarters_count?: number;
+  paid_years_count?: number;
   payment_channel?: string;
   payment_transaction_ref?: string;
   ops_mode?: "online" | "offline" | string;

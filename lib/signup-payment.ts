@@ -1,4 +1,4 @@
-/** Apex Solution CBE account — all setup & quarterly transfers (including Telebirr → CBE). */
+/** Apex Solution CBE account — all setup & yearly transfers (including Telebirr → CBE). */
 export const APEX_SOLUTION_CBE_ACCOUNT = "1000418779358";
 
 export const SIGNUP_PAYMENT_CHANNELS = [

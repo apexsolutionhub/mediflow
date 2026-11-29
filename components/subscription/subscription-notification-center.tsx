@@ -107,7 +107,7 @@ export function SubscriptionNotificationCenter({
           </p>
         ) : status === "grace" || status === "warning" ? (
           <p className="border-t px-4 py-2 text-[11px] text-muted-foreground">
-            After Apex approves your quarterly payment, access continues for the next 90-day quarter.
+            After Apex approves your yearly payment, access continues for the next 12 months.
           </p>
         ) : null}
         <div className="border-t p-3">

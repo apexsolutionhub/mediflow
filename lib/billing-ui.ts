@@ -19,7 +19,7 @@ export function billingAlertDescription(billing: BillingSnapshot): string {
     return `Free trial ends ${dayLabel}. Complete setup payment to keep your clinic online.`;
   }
   if (billing.period_status === "warning") {
-    return `Quarterly subscription is due ${dayLabel}. Staff login will stop on the due date until payment is verified.`;
+    return `Yearly subscription is due ${dayLabel}. Staff login will stop on the due date until payment is verified.`;
   }
   return "Review subscription billing.";
 }

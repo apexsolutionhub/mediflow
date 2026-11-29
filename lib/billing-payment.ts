@@ -1,7 +1,7 @@
 import type { BillingSnapshot } from "@/lib/api";
 import { money } from "@/lib/clinic";
 
-export type RequiredPaymentKind = "setup" | "quarterly";
+export type RequiredPaymentKind = "setup" | "yearly";
 
 export function deriveRequiredPaymentKind(
   billing: BillingSnapshot,
@@ -11,7 +11,7 @@ export function deriveRequiredPaymentKind(
   }
   const status = billing.period_status;
   if (status === "warning" || status === "grace" || status === "expired" || status === "trial_expired") {
-    return "quarterly";
+    return "yearly";
   }
   return null;
 }
@@ -29,9 +29,9 @@ export function requiredPaymentLabel(
     };
   }
   return {
-    title: "Quarterly subscription (required now)",
-    amount: money(billing.quarterly_fee_etb || 0),
+    title: "Yearly subscription (required now)",
+    amount: money(billing.yearly_fee_etb || 0),
     description:
-      "Your paid quarter has ended or is due. Submit renewal proof so staff can keep signing in.",
+      "Your paid year has ended or is due. Submit renewal proof so staff can keep signing in.",
   };
 }

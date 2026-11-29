@@ -23,7 +23,7 @@ import { Separator } from "@/components/ui/separator";
 import { SubmitButton } from "@/components/ui/submit-button";
 import {
   fetchRenewalStatus,
-  resubmitQuarterlyPayment,
+  resubmitYearlyPayment,
   type RenewalStatusResponse,
 } from "@/lib/renewal-api";
 import {
@@ -126,7 +126,7 @@ export function BillingRenewalCard({ initialUsername }: BillingRenewalCardProps)
     if (!username) return;
     setResubmitting(true);
     try {
-      const next = await resubmitQuarterlyPayment({
+      const next = await resubmitYearlyPayment({
         username,
         payment_channel: values.payment_channel,
         payment_transaction_ref: values.payment_transaction_ref,
@@ -139,7 +139,7 @@ export function BillingRenewalCard({ initialUsername }: BillingRenewalCardProps)
         phase: "pending",
         submitted_at: new Date().toISOString(),
       });
-      toast.success("Quarterly payment resubmitted — awaiting Apex review");
+      toast.success("Yearly payment resubmitted — awaiting Apex review");
       resubmitForm.reset();
     } catch (error: unknown) {
       const detail = (error as { response?: { data?: { detail?: string } } })?.response?.data
@@ -160,7 +160,7 @@ export function BillingRenewalCard({ initialUsername }: BillingRenewalCardProps)
   }
 
   const clinicLabel = status?.clinic_name || pending?.clinic_name || "Your clinic";
-  const quarterlyFee = status?.quarterly_fee_etb ?? catalogPricing?.quarterly_fee_etb;
+  const yearlyFee = status?.yearly_fee_etb ?? catalogPricing?.yearly_fee_etb;
   const isRejected = status?.status === "rejected" || pending?.phase === "rejected";
   const isPending = status?.status === "pending" || (!isRejected && status?.status !== "active");
   const isActive = status?.status === "active";
@@ -180,7 +180,7 @@ export function BillingRenewalCard({ initialUsername }: BillingRenewalCardProps)
             </div>
             <CardTitle className="text-primary">Subscription renewed</CardTitle>
             <CardDescription className="text-[15px] leading-relaxed">
-              {clinicLabel} quarterly payment is approved. Staff can sign in again.
+              {clinicLabel} yearly payment is approved. Staff can sign in again.
             </CardDescription>
           </>
         ) : isRejected ? (
@@ -188,7 +188,7 @@ export function BillingRenewalCard({ initialUsername }: BillingRenewalCardProps)
             <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-rose-50 text-rose-700 ring-1 ring-rose-200">
               <XCircle className="size-7" />
             </div>
-            <CardTitle className="text-rose-950">Quarterly payment rejected</CardTitle>
+            <CardTitle className="text-rose-950">Yearly payment rejected</CardTitle>
             <CardDescription className="text-[15px] leading-relaxed">
               {clinicLabel} renewal was not accepted. Update your transfer details below and
               resubmit. Sign-in stays disabled until Apex approves.
@@ -201,8 +201,8 @@ export function BillingRenewalCard({ initialUsername }: BillingRenewalCardProps)
             </div>
             <CardTitle className="text-primary">Awaiting Apex approval</CardTitle>
             <CardDescription className="text-[15px] leading-relaxed">
-              {clinicLabel} quarterly renewal
-              {quarterlyFee ? ` (${quarterlyFee.toLocaleString()} ETB)` : ""} is being verified.
+              {clinicLabel} yearly renewal
+              {yearlyFee ? ` (${yearlyFee.toLocaleString()} ETB)` : ""} is being verified.
               All staff sign-in stays disabled until approval completes.
             </CardDescription>
           </>
@@ -224,7 +224,7 @@ export function BillingRenewalCard({ initialUsername }: BillingRenewalCardProps)
             <AlertTitle className="text-amber-950">Do not sign in yet</AlertTitle>
             <AlertDescription className="leading-6">
               This page refreshes automatically every 20 seconds. Clinic access returns only after
-              Apex approves your quarterly payment.
+              Apex approves your yearly payment.
             </AlertDescription>
           </Alert>
         ) : null}
@@ -233,9 +233,9 @@ export function BillingRenewalCard({ initialUsername }: BillingRenewalCardProps)
           <>
             <Separator />
             <div className="space-y-1">
-              <p className="text-sm font-semibold text-primary">Resubmit quarterly payment</p>
+              <p className="text-sm font-semibold text-primary">Resubmit yearly payment</p>
               <p className="text-xs text-muted-foreground">
-                Enter the corrected channel and transfer ID for your quarterly renewal.
+                Enter the corrected channel and transfer ID for your yearly renewal.
               </p>
             </div>
             <form className="grid gap-3.5" onSubmit={resubmitForm.handleSubmit(handleResubmit)}>
@@ -262,7 +262,7 @@ export function BillingRenewalCard({ initialUsername }: BillingRenewalCardProps)
                 loading={resubmitting}
                 loadingLabel="Resubmitting…"
               >
-                Resubmit quarterly payment
+                Resubmit yearly payment
               </SubmitButton>
             </form>
           </>
@@ -282,7 +282,7 @@ export function BillingRenewalCard({ initialUsername }: BillingRenewalCardProps)
           </Button>
         ) : (
           <p className="text-center text-sm text-muted-foreground">
-            Sign-in is unavailable until Apex approves your quarterly payment.
+            Sign-in is unavailable until Apex approves your yearly payment.
           </p>
         )}
         <div className="flex flex-wrap items-center justify-center gap-3 text-sm">

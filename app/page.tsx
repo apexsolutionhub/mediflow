@@ -75,14 +75,14 @@ export default function LoginPage() {
           });
         }
         if (
-          decision.code === "quarterly_pending" ||
-          decision.code === "quarterly_rejected"
+          decision.code === "yearly_pending" ||
+          decision.code === "yearly_rejected"
         ) {
           saveRenewalPending({
             username,
             clinic_name: data.user?.clinic_name || signupStatus?.clinic_name || "",
             clinic_tin: data.user?.clinic_tin || signupStatus?.clinic_tin,
-            phase: decision.code === "quarterly_rejected" ? "rejected" : "pending",
+            phase: decision.code === "yearly_rejected" ? "rejected" : "pending",
             submitted_at: new Date().toISOString(),
           });
         }
@@ -146,7 +146,7 @@ export default function LoginPage() {
           <CardTitle className="font-heading text-[1.65rem] text-primary">Welcome back</CardTitle>
           <CardDescription className="text-[15px] leading-relaxed">
             Sign in with your staff username and password. Sign-in stays disabled until Apex
-            approves setup or quarterly renewal payments.
+            approves setup or yearly renewal payments.
           </CardDescription>
         </CardHeader>
         <CardContent className="px-8 pt-4 pb-5">
