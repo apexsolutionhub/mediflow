@@ -1,0 +1,69 @@
+{
+  "last_attempt": {
+    "at": "2026-12-05T18:37:42.027693+00:00",
+    "reason": "manual",
+    "ok": true,
+    "file": "mediflow-20261205-183742-manual.sql.gz.enc",
+    "size": 28692,
+    "error": "",
+    "secondary_ok": false,
+    "secondary_error": "Second location unavailable: [WinError 3] The system cannot find the path specified: 'E:\\\\'",
+    "encrypted": true,
+    "offsite_ok": null,
+    "offsite_error": ""
+  },
+  "last_success": {
+    "at": "2026-12-05T18:37:42.027693+00:00",
+    "reason": "manual",
+    "ok": true,
+    "file": "mediflow-20261205-183742-manual.sql.gz.enc",
+    "size": 28692,
+    "error": "",
+    "secondary_ok": false,
+    "secondary_error": "Second location unavailable: [WinError 3] The system cannot find the path specified: 'E:\\\\'",
+    "encrypted": true,
+    "offsite_ok": null,
+    "offsite_error": ""
+  },
+  "history": [
+    {
+      "at": "2026-12-05T18:37:42.027693+00:00",
+      "reason": "manual",
+      "ok": true,
+      "file": "mediflow-20261205-183742-manual.sql.gz.enc",
+      "size": 28692,
+      "error": "",
+      "secondary_ok": false,
+      "secondary_error": "Second location unavailable: [WinError 3] The system cannot find the path specified: 'E:\\\\'",
+      "encrypted": true,
+      "offsite_ok": null,
+      "offsite_error": ""
+    },
+    {
+      "at": "2026-12-05T18:37:09.031310+00:00",
+      "reason": "presync",
+      "ok": true,
+      "file": "mediflow-20261205-183709-presync.sql.gz.enc",
+      "size": 28672,
+      "error": "",
+      "secondary_ok": false,
+      "secondary_error": "Second location unavailable: [WinError 3] The system cannot find the path specified: 'E:\\\\'",
+      "encrypted": true,
+      "offsite_ok": null,
+      "offsite_error": ""
+    },
+    {
+      "at": "2026-12-05T18:32:26.781804+00:00",
+      "reason": "install",
+      "ok": true,
+      "file": "mediflow-20261205-183226-install.sql.gz.enc",
+      "size": 28470,
+      "error": "",
+      "secondary_ok": false,
+      "secondary_error": "Second location unavailable: [WinError 3] The system cannot find the path specified: 'E:\\\\'",
+      "encrypted": true,
+      "offsite_ok": null,
+      "offsite_error": ""
+    }
+  ]
+}
