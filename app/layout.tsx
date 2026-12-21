@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist_Mono, Outfit, Work_Sans } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -7,21 +7,27 @@ import { Toaster } from "sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { PrintPreviewHost } from "@/components/print-preview-host";
 
-const heading = Outfit({
-  subsets: ["latin"],
+// Self-hosted so Dokploy/Nixpacks builds do not depend on Google Fonts.
+// next/font/google on Next 16.3.2 fails when Google returns extensionless /l/font URLs.
+const heading = localFont({
+  src: "./fonts/outfit-latin-wght-normal.woff2",
   variable: "--font-heading",
-  weight: ["400", "500", "600", "700"],
+  weight: "100 900",
+  display: "swap",
 });
 
-const sans = Work_Sans({
-  subsets: ["latin"],
+const sans = localFont({
+  src: "./fonts/work-sans-latin-wght-normal.woff2",
   variable: "--font-sans",
-  weight: ["400", "500", "600", "700"],
+  weight: "100 900",
+  display: "swap",
 });
 
-const geistMono = Geist_Mono({
+const geistMono = localFont({
+  src: "./fonts/geist-mono-latin-wght-normal.woff2",
   variable: "--font-geist-mono",
-  subsets: ["latin"],
+  weight: "100 900",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
