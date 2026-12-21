@@ -17,6 +17,8 @@ const eslintConfig = defineConfig([
     "**/venv/**",
     "**/__pycache__/**",
     "node_modules/**",
+    // Static clinic-server export is generated output, not source
+    "dist-node/**",
   ]),
   {
     rules: {

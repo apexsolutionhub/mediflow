@@ -94,7 +94,7 @@ export function BillingRenewalCard({ initialUsername }: BillingRenewalCardProps)
     } finally {
       setLoading(false);
     }
-  }, [pending, username]);
+  }, [pending, router, username]);
 
   useEffect(() => {
     const stored = readRenewalPending();

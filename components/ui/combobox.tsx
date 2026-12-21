@@ -61,6 +61,7 @@ export function Combobox({
   ...rest
 }: ComboboxProps) {
   const [open, setOpen] = React.useState(false);
+  const listId = React.useId();
   const selected = options.find((o) => o.value === (value ?? ""));
   const showSearch = searchable ?? options.length > 6;
 
@@ -71,6 +72,7 @@ export function Combobox({
           id={id}
           type="button"
           role="combobox"
+          aria-controls={listId}
           aria-expanded={open}
           aria-invalid={rest["aria-invalid"]}
           disabled={disabled}
@@ -95,7 +97,7 @@ export function Combobox({
       >
         <Command className="rounded-2xl!">
           {showSearch ? <CommandInput placeholder={searchPlaceholder} /> : null}
-          <CommandList className="max-h-72">
+          <CommandList id={listId} className="max-h-72">
             <CommandEmpty>{emptyText}</CommandEmpty>
             {options.map((o) => (
               <CommandItem
