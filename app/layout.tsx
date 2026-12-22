@@ -61,6 +61,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Toaster position="top-right" richColors />
         </ThemeProvider>
       </body>
+      <script defer src="https://mediflow-analytics.apxcore.io/script.js" data-website-id="37337e0c-a77a-4c62-8e78-afee944be763"></script>
     </html>
   );
 }
