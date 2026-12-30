@@ -462,17 +462,6 @@ export function ClinicShellProvider({ children }: { children: React.ReactNode })
           <div aria-hidden className="clinic-accent-bar absolute inset-x-0 top-0 h-1" />
 
           <div className="relative shrink-0 border-b border-white/10 p-3.5">
-            <div className="mb-3 flex items-center gap-2.5 px-0.5">
-              <LogoMark size={38} plate />
-              <div className="leading-tight">
-                <p className="font-heading text-[15px] font-extrabold tracking-[0.16em] text-white">
-                  MEDIFLOW
-                </p>
-                <p className="text-[10px] font-medium tracking-[0.14em] text-white/55 uppercase">
-                  Clinic management
-                </p>
-              </div>
-            </div>
             <div className="mb-2.5 flex items-center gap-3 rounded-2xl border border-white/12 bg-white/6 p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
               <Avatar className="size-11 shrink-0 rounded-2xl ring-2 ring-(--role-2)/60 shadow-[0_10px_30px_-10px_var(--role)]">
                 {logoUrl ? (
